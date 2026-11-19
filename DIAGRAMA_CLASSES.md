@@ -3,7 +3,9 @@
 Diagrama de classes UML do estado atual do projeto: fundação arquitetural (`#1`) e os casos
 de uso **UC01 Cadastrar estabelecimento**, **UC02 Cadastrar produtos**, **UC03 Gerenciar
 estoque e validade**, **UC04 Registrar venda**, **UC05 Prever demanda**, **UC06 Identificar
-risco de desperdício** e **UC07 Recomendar preço dinâmico**.
+risco de desperdício**, **UC07 Recomendar preço dinâmico**, **UC08 Disponibilizar excedente
+como oferta**, **UC09 Reservar oferta**, **UC10 Recomendar destino para excedente**,
+**UC11 Destacar oferta prioritária** e **UC12 Consultar indicadores de impacto e desperdício**.
 
 Para continuar legível, o modelo foi dividido em três vistas, uma por camada:
 
@@ -19,15 +21,15 @@ Para continuar legível, o modelo foi dividido em três vistas, uma por camada:
 |---|---|
 | Visibilidade | `+` público · `-` privado · `#` protegido |
 | Atributo | `-nome : Tipo` |
-| Operação | `+nome(param : Tipo) : Retorno`; *itálico* = abstrata; <u>sublinhado</u> = estática (classificador) |
+| Operação | `+nome(param : Tipo) : Retorno`; *itálico* (`*`) = abstrata; <u>sublinhado</u> (`$`) = estática (classificador) |
 | Estereótipos | `«abstract»`, `«interface»`, `«enumeration»`, `«record»`, `«value object»` |
-| Generalização (herança) | linha cheia com triângulo vazado |
-| Realização (implementa interface) | linha tracejada com triângulo vazado |
-| Associação navegável | linha cheia com seta aberta; o rótulo é o papel (nome do atributo) e as pontas têm multiplicidade |
-| Dependência | linha tracejada com seta aberta (`«create»` = a classe instancia o alvo) |
+| Generalização (herança) | linha cheia com triângulo vazado (`<|--`) |
+| Realização (implementa interface) | linha tracejada com triângulo vazado (`<\|..`) |
+| Associação navegável | linha cheia com seta aberta (`-->`); o rótulo é o papel (nome do atributo) e as pontas têm multiplicidade |
+| Dependência | linha tracejada com seta aberta (`..>`); `«create»` = a classe instancia o alvo |
 | Classe template | `GenericService<E, D>`; as subclasses ligam os parâmetros (`«bind» E→Entidade`) |
 
-**Omitido de propósito** (para não poluir): getters/setters, construtores e métodos privados;
+**Omitido de propósito** (para não poluir): getters/setters simples, construtores e métodos privados;
 DTOs de entrada/saída; builders (`*Builder`); mappers (`*Mapper`/`DTOMapper`); conversores
 JPA (`MoneyConverter`, `PercentageConverter`); repositórios (interfaces Spring Data finas
 sobre `GenericRepository<E>`); validadores de negócio (`*BusinessValidator`, que estendem
@@ -119,6 +121,7 @@ classDiagram
         -status : OfferStatus
         -priority : boolean
         -version : long
+        +markAsPriority() void
     }
 
     class OfferOrder {
@@ -131,17 +134,23 @@ classDiagram
         <<value object>>
         -amount : BigDecimal
         +of(amount : BigDecimal)$ Money
+        +of(amount : double)$ Money
         +zero()$ Money
+        +amount() BigDecimal
+        +isPositive() boolean
+        +isGreaterThan(other : Money) boolean
+        +isLessThanOrEqualTo(other : Money) boolean
         +add(other : Money) Money
         +subtract(other : Money) Money
         +applyDiscount(p : Percentage) Money
-        +isGreaterThan(other : Money) boolean
     }
 
     class Percentage {
         <<value object>>
         -value : BigDecimal
         +of(value : BigDecimal)$ Percentage
+        +of(value : double)$ Percentage
+        +value() BigDecimal
         +asFraction() BigDecimal
     }
 
@@ -225,11 +234,17 @@ classDiagram
         #repository : GenericRepository~E~
         #dtoMapper : DTOMapper~E, D~
         #validator : Validator
+        #messageUtils : MessageUtils
         +save(dto : D) D
         +update(id : Long, dto : D) D
+        +saveAll(dtos : List~D~) List~D~
         +findById(id : Long) D
+        +findByIdAndActive(id : Long, active : Boolean) D
         +findAll() List~D~
+        +findAll(pageable : Pageable) Page~D~
+        +delete(entity : D) void
         +deleteById(id : Long) void
+        +reactive(id : Long) void
     }
 
     class EstablishmentService {
@@ -247,6 +262,7 @@ classDiagram
     class ProductService {
         +registerProduct(dto : RegisterProductDTO, establishmentId : Long) ProductDTO
         +findAllForEstablishment(establishmentId : Long) List~ProductDTO~
+        +findByIdForEstablishment(id : Long, establishmentId : Long) ProductDTO
         +updateInventory(id : Long, establishmentId : Long, request : UpdateProductInventoryRequest) ProductInventoryUpdateDTO
         +findProductOwnedBy(id : Long, establishmentId : Long) Product
         +deductStock(id : Long, establishmentId : Long, quantity : int) Product
@@ -270,15 +286,58 @@ classDiagram
         -threshold : Percentage
         +assess(productId : Long, establishmentId : Long) WasteRiskDTO
         +findAllForEstablishment(establishmentId : Long, atRiskOnly : boolean) List~WasteRiskDTO~
+        +getThreshold() Percentage
     }
 
     class AiRecommendationService {
         -closingTime : LocalTime
         -ttlHours : long
+        -reassessmentWindowHours : long
+        -reassessmentCooldownMinutes : long
         +recommendDiscount(productId : Long, establishmentId : Long) DiscountRecommendationDTO
         +respondToRecommendation(id : Long, establishmentId : Long, request : RespondToDiscountRecommendationRequest) DiscountRecommendationDTO
         +findPendingForEstablishment(establishmentId : Long) List~DiscountRecommendationDTO~
         +findHistoryForProduct(productId : Long, establishmentId : Long) List~DiscountRecommendationDTO~
+        +reassessSurplusDestination() List~DiscountRecommendationDTO~
+        +findChainForProduct(productId : Long, establishmentId : Long) List~DiscountRecommendationDTO~
+    }
+
+    class OfferService {
+        -closingTime : LocalTime
+        +createOffer(request : CreateOfferRequest, establishmentId : Long) OfferDTO
+        +createFromAcceptedDiscount(productId : Long, establishmentId : Long) Optional~OfferDTO~
+        +markAsPriority(offerId : Long, establishmentId : Long) OfferDTO
+        +markOrPublishPriorityOfferForProduct(productId : Long, establishmentId : Long) Optional~OfferDTO~
+        +closeOffer(id : Long, establishmentId : Long) OfferDTO
+        +decreaseQuantity(offerId : Long, quantity : int) Offer
+        +closeOffersForDepletedProduct(productId : Long) int
+        +findAllForEstablishment(establishmentId : Long) List~OfferDTO~
+        +findByIdForEstablishment(id : Long, establishmentId : Long) OfferDTO
+        +findOrderable() List~OfferDTO~
+    }
+
+    class OfferOrderService {
+        +reserve(request : ReserveOfferRequest, consumerId : Long) OfferOrderDTO
+        +reserve(offerId : Long, consumerId : Long, quantity : int) OfferOrderDTO
+        +findAllForConsumer(consumerId : Long) List~OfferOrderDTO~
+        +findByIdForConsumer(id : Long, consumerId : Long) OfferOrderDTO
+    }
+
+    class IndicatorsService {
+        +getIndicators(establishmentId : Long, period : IndicatorPeriod, startDate : LocalDate, endDate : LocalDate, compare : boolean) WasteAndSavingsIndicatorsDTO
+    }
+
+    class IndicatorsAggregator {
+        +aggregate(period : PeriodDTO, sales : List~Sale~, recommendations : List~AiRecommendation~) WasteAndSavingsIndicatorsDTO
+        +aggregate(period : PeriodDTO, sales : List~Sale~, recommendations : List~AiRecommendation~, comparisonPeriod : WasteAndSavingsIndicatorsDTO) WasteAndSavingsIndicatorsDTO
+    }
+
+    class OfferRankingPolicy {
+        +compare(o1 : Offer, o2 : Offer) int
+    }
+
+    class RiskReassessmentScheduler {
+        +reassess() void
     }
 
     class DemandForecastStrategy {
@@ -295,6 +354,7 @@ classDiagram
     class ForecastEligibilityChecker {
         -minimumSales : int
         +isEligible(salesHistory : List~Sale~) boolean
+        +getMinimumSales() int
     }
     class ForecastContext {
         <<record>>
@@ -351,6 +411,37 @@ classDiagram
         +daysUntilExpiration : Long
     }
 
+    class SurplusDestinationStrategy {
+        <<interface>>
+        +decide(context : SurplusContext) SurplusDecision
+    }
+    class DiscountThenPriorityStrategy {
+        -step : BigDecimal
+        -maxDiscount : BigDecimal
+        +decide(context : SurplusContext) SurplusDecision
+    }
+    class SurplusContext {
+        <<record>>
+        +riskPercentage : Percentage
+        +stockQuantity : int
+        +expectedSurplus : int
+        +hoursUntilClosing : long
+        +currentDiscount : Percentage
+        +previousType : RecommendationType
+    }
+    class SurplusDecision {
+        <<record>>
+        +action : SurplusAction
+        +percentage : Percentage
+        +additionalDiscount(percentage : Percentage)$ SurplusDecision
+        +prioritize()$ SurplusDecision
+    }
+    class SurplusAction {
+        <<enumeration>>
+        ADDITIONAL_DISCOUNT
+        PRIORITIZE
+    }
+
     class DomainEventPublisher {
         <<interface>>
         +publish(event : Object) void
@@ -365,11 +456,26 @@ classDiagram
         +establishmentId : Long
         +status : RecommendationStatus
         +appliedPercentage : BigDecimal
+        +recommendationType : RecommendationType
         +respondedAt : LocalDateTime
+    }
+    class ProductStockDepletedEvent {
+        <<record>>
+        +productId : Long
+        +establishmentId : Long
+    }
+    class DiscountAcceptedListener {
+        +onDiscountRecommendationResponded(event : DiscountRecommendationRespondedEvent) void
+    }
+    class StockDepletedListener {
+        +onProductStockDepleted(event : ProductStockDepletedEvent) void
     }
 
     class TimeProvider {
         <<interface>>
+        +now() LocalDateTime
+    }
+    class SystemTimeProvider {
         +now() LocalDateTime
     }
 
@@ -379,14 +485,34 @@ classDiagram
     GenericService <|-- SaleService : «bind» E→Sale
     GenericService <|-- DemandForecastService : «bind» E→DemandForecast
     GenericService <|-- AiRecommendationService : «bind» E→AiRecommendation
+    GenericService <|-- OfferService : «bind» E→Offer
+    GenericService <|-- OfferOrderService : «bind» E→OfferOrder
 
     SaleService --> "1" ProductService : -productService
+    OfferService --> "1" ProductService : -productService
+    OfferService ..> OfferRankingPolicy : «create»
+    OfferOrderService --> "1" OfferService : -offerService
+    IndicatorsService --> "1" IndicatorsAggregator : -aggregator
+
+    ProductService --> "1" DomainEventPublisher : -eventPublisher
+    ProductService ..> ProductStockDepletedEvent : «create»
+
     AiRecommendationService --> "1" ProductService : -productService
     AiRecommendationService --> "1" WasteRiskService : -wasteRiskService
     AiRecommendationService --> "1" DiscountRecommendationStrategy : -discountStrategy
+    AiRecommendationService --> "1" SurplusDestinationStrategy : -surplusStrategy
     AiRecommendationService --> "1" DomainEventPublisher : -eventPublisher
     AiRecommendationService ..> DiscountRecommendationRespondedEvent : «create»
     AiRecommendationService ..> DiscountContext : «create»
+    AiRecommendationService ..> SurplusContext : «create»
+
+    RiskReassessmentScheduler --> "1" AiRecommendationService : -aiRecommendationService
+
+    DiscountAcceptedListener --> "1" OfferService : -offerService
+    DiscountAcceptedListener ..> DiscountRecommendationRespondedEvent
+    StockDepletedListener --> "1" OfferService : -offerService
+    StockDepletedListener ..> ProductStockDepletedEvent
+
     WasteRiskService --> "1" RiskCalculator : -riskCalculator
     DemandForecastService --> "1" DemandForecastStrategy : -forecastStrategy
     DemandForecastService --> "1" ForecastEligibilityChecker : -eligibilityChecker
@@ -402,12 +528,21 @@ classDiagram
     RiskCalculator <|.. SurplusRatioRiskCalculator
     DiscountRecommendationStrategy <|.. RiskWeightedDiscountStrategy
     DiscountRecommendationStrategy ..> DiscountContext
+
+    SurplusDestinationStrategy <|.. DiscountThenPriorityStrategy
+    SurplusDestinationStrategy ..> SurplusContext
+    SurplusDestinationStrategy ..> SurplusDecision
+    SurplusDecision --> "1" SurplusAction : +action
+
     DomainEventPublisher <|.. InProcessDomainEventPublisher
+    TimeProvider <|.. SystemTimeProvider
 
     ProductService --> "1" TimeProvider : -timeProvider
     SaleService --> "1" TimeProvider : -timeProvider
     DemandForecastService --> "1" TimeProvider : -timeProvider
     AiRecommendationService --> "1" TimeProvider : -timeProvider
+    OfferService --> "1" TimeProvider : -timeProvider
+    IndicatorsService --> "1" TimeProvider : -timeProvider
 ```
 
 ## 3. Camada REST e segurança
@@ -452,8 +587,25 @@ classDiagram
     class DiscountRecommendationController {
         +recommend(productId : Long, principal : AuthenticatedPrincipal) ResponseEntity
         +history(productId : Long, principal : AuthenticatedPrincipal) ResponseEntity
+        +chain(productId : Long, principal : AuthenticatedPrincipal) ResponseEntity
         +pending(principal : AuthenticatedPrincipal) ResponseEntity
         +respond(id : Long, request : RespondToDiscountRecommendationRequest, principal : AuthenticatedPrincipal) ResponseEntity
+    }
+    class OfferController {
+        +create(request : CreateOfferRequest, principal : AuthenticatedPrincipal) ResponseEntity
+        +list(principal : AuthenticatedPrincipal) ResponseEntity
+        +available() ResponseEntity
+        +findById(id : Long, principal : AuthenticatedPrincipal) ResponseEntity
+        +markAsPriority(id : Long, principal : AuthenticatedPrincipal) ResponseEntity
+        +close(id : Long, principal : AuthenticatedPrincipal) ResponseEntity
+    }
+    class OfferOrderController {
+        +reserve(request : ReserveOfferRequest, principal : AuthenticatedPrincipal) ResponseEntity
+        +list(principal : AuthenticatedPrincipal) ResponseEntity
+        +findById(id : Long, principal : AuthenticatedPrincipal) ResponseEntity
+    }
+    class IndicatorsController {
+        +getIndicators(period : IndicatorPeriod, startDate : LocalDate, endDate : LocalDate, compare : boolean, principal : AuthenticatedPrincipal) ResponseEntity
     }
 
     class EstablishmentAuthenticationService {
@@ -490,6 +642,9 @@ classDiagram
     class DemandForecastService
     class WasteRiskService
     class AiRecommendationService
+    class OfferService
+    class OfferOrderService
+    class IndicatorsService
 
     EstablishmentController --> "1" EstablishmentService : -establishmentService
     EstablishmentController --> "1" EstablishmentAuthenticationService : -establishmentAuthenticationService
@@ -502,6 +657,9 @@ classDiagram
     DemandForecastController --> "1" DemandForecastService : -demandForecastService
     WasteRiskController --> "1" WasteRiskService : -wasteRiskService
     DiscountRecommendationController --> "1" AiRecommendationService : -aiRecommendationService
+    OfferController --> "1" OfferService : -offerService
+    OfferOrderController --> "1" OfferOrderService : -offerOrderService
+    IndicatorsController --> "1" IndicatorsService : -indicatorsService
 
     OncePerRequestFilter <|-- JwtAuthenticationFilter
     JwtAuthenticationFilter --> "1" JwtTokenProvider : -jwtTokenProvider
@@ -521,26 +679,37 @@ classDiagram
   EstablishmentCategory`, `-currentPrice : Money`) e ligados por dependência, pois são
   embutidos na própria tabela da entidade (`@Enumerated` / `@Convert`), sem identidade
   própria.
-- **`Offer` e `OfferOrder`** já existem no domínio (tabelas e entidades), mas ainda não têm
-  serviço nem controller — por isso só aparecem na vista 1.
-- **Padrão Strategy** (vista 2): três pontos de variação, cada um atrás de uma interface:
+- **Padrão Strategy** (vista 2): quatro pontos de variação, cada um atrás de uma interface:
   - `DemandForecastStrategy` (UC05): `WeekdayHourlyAverageForecastStrategy` (média por dia
     da semana/hora) e `GeminiDemandForecastStrategy`, que consulta o Gemini e usa a primeira
     como `fallback`;
   - `RiskCalculator` (UC06): `SurplusRatioRiskCalculator` (excedente previsto / estoque);
-  - `DiscountRecommendationStrategy` (UC07): `RiskWeightedDiscountStrategy`.
-  Os *records* `ForecastContext`, `ForecastResult` e `DiscountContext` são os objetos de
-  entrada/saída das estratégias, criados pelos serviços (`«create»`).
-- **Encadeamento dos casos de uso**: `AiRecommendationService` (UC07) usa
-  `WasteRiskService` (UC06), que lê a última `DemandForecast` gerada pelo
-  `DemandForecastService` (UC05) a partir das vendas registradas pelo `SaleService` (UC04).
-  Tanto UC04 quanto UC07 alteram o produto via `ProductService` (`deductStock`,
-  `applyDiscount`).
-- **Eventos de domínio**: ao responder uma recomendação, `AiRecommendationService` cria um
-  `DiscountRecommendationRespondedEvent` e o publica pela interface `DomainEventPublisher`,
-  implementada por `InProcessDomainEventPublisher` (eventos do Spring, em processo).
-- **`TimeProvider`**: interface de relógio (`core`) injetada nos serviços que dependem de
-  "agora", para tornar as regras de tempo testáveis.
+  - `DiscountRecommendationStrategy` (UC07): `RiskWeightedDiscountStrategy`;
+  - `SurplusDestinationStrategy` (UC10): `DiscountThenPriorityStrategy` (aprofunda o desconto
+    enquanto houver margem até o teto; caso contrário, recomenda destacar com prioridade).
+  Os *records* `ForecastContext`, `ForecastResult`, `DiscountContext`, `SurplusContext` e
+  `SurplusDecision` são os objetos de entrada/saída das estratégias.
+- **Encadeamento dos casos de uso e Eventos de Domínio**:
+  - `AiRecommendationService` (UC07/UC10) usa `WasteRiskService` (UC06), que lê a última
+    `DemandForecast` gerada pelo `DemandForecastService` (UC05) a partir das vendas
+    registradas pelo `SaleService` (UC04).
+  - Ao responder uma recomendação (`DISCOUNT` ou `SURPLUS_DESTINATION`),
+    `AiRecommendationService` publica `DiscountRecommendationRespondedEvent` via
+    `DomainEventPublisher` (`InProcessDomainEventPublisher`). O `DiscountAcceptedListener`
+    reage após o commit criando/atualizando a oferta ou destacando-a como prioritária via
+    `OfferService` (UC08/UC11).
+  - Quando o estoque de um produto zera (`ProductService`), `ProductStockDepletedEvent` é
+    publicado e o `StockDepletedListener` fecha automaticamente ofertas ativas via
+    `OfferService` (UC08).
+  - `RiskReassessmentScheduler` dispara periodicamente a reavaliação de produtos cujo risco
+    persiste próximo ao fechamento (`reassessSurplusDestination` em `AiRecommendationService`,
+    UC10).
+  - `OfferOrderService` (UC09) reserva unidades de uma `Offer` atomicamente via
+    `OfferService.decreaseQuantity(...)` (protegido por `@Version` em `Offer`).
+  - `IndicatorsService` e `IndicatorsAggregator` (UC12) consolidam métricas de impacto e
+    redução de desperdício por período (`IndicatorPeriod`).
+- **`TimeProvider`**: interface de relógio (`core`) implementada por `SystemTimeProvider` e
+  injetada nos serviços que dependem de "agora", para tornar as regras de tempo testáveis.
 - **`JwtTokenProvider`** (vista 3) é usado de dois jeitos: o `ConsumerController` o chama
   direto, enquanto o `EstablishmentController` passa por `EstablishmentAuthenticationService`
   (criado porque `business` não pode depender de uma classe da camada REST). Os demais
