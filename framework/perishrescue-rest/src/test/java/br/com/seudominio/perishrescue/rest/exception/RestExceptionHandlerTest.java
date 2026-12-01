@@ -18,6 +18,7 @@ import br.com.seudominio.perishrescue.rest.dtos.ApiResponse;
 import jakarta.servlet.http.HttpServletRequest;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
@@ -60,6 +61,15 @@ class RestExceptionHandlerTest {
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
         assertThat(response.getBody().code()).isEqualTo(MessageCode.OPTIMISTIC_LOCK_CONFLICT);
+    }
+
+    @Test
+    void mapsDataIntegrityViolationTo409() {
+        ResponseEntity<ApiResponse<Object>> response = handler.handleDataIntegrityViolation(
+                new DataIntegrityViolationException("duplicate key"), anyRequest());
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(response.getBody().code()).isEqualTo(MessageCode.DUPLICATE_ENTITY);
     }
 
     @Test

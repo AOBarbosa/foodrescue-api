@@ -44,4 +44,29 @@ class AbstractValidatorTest {
 
         validator.validate("Maria");
     }
+
+    @Test
+    void doesNotLeakErrorsBetweenConcurrentThreads() throws Exception {
+        NameNotBlankValidator validator = new NameNotBlankValidator();
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(8);
+        try {
+            java.util.List<java.util.concurrent.Future<Boolean>> results = new java.util.ArrayList<>();
+            for (int i = 0; i < 2000; i++) {
+                final boolean valid = i % 2 == 0;
+                results.add(pool.submit(() -> {
+                    try {
+                        validator.validate(valid ? "Maria" : " ");
+                        return valid;
+                    } catch (ValidationException ex) {
+                        return !valid && ex.getErrors().size() == 1;
+                    }
+                }));
+            }
+            for (var f : results) {
+                assertThat(f.get()).isTrue();
+            }
+        } finally {
+            pool.shutdownNow();
+        }
+    }
 }

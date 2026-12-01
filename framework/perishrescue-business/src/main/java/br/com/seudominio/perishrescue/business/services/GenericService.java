@@ -2,6 +2,7 @@ package br.com.seudominio.perishrescue.business.services;
 
 import br.com.seudominio.perishrescue.core.utils.MessageUtils;
 import br.com.seudominio.perishrescue.domain.entities.AbstractEntity;
+import br.com.seudominio.perishrescue.domain.exception.EntityNotFoundException;
 import br.com.seudominio.perishrescue.domain.mappers.DTOMapper;
 import br.com.seudominio.perishrescue.persistence.repositories.GenericRepository;
 
@@ -9,6 +10,7 @@ import jakarta.validation.ConstraintViolation;
 import jakarta.validation.ConstraintViolationException;
 import jakarta.validation.Validator;
 
+import org.springframework.core.GenericTypeResolver;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 
@@ -41,6 +43,17 @@ public abstract class GenericService<E extends AbstractEntity, D> {
      * @param validator    the validator for validating entities
      * @param messageUtils the utility for retrieving error messages
      */
+    /**
+     * Resolves the concrete entity type handled by this service, for error reporting.
+     *
+     * @return the entity class, or {@link AbstractEntity} if it cannot be resolved
+     */
+    @SuppressWarnings("unchecked")
+    protected Class<? extends AbstractEntity> entityClass() {
+        Class<?>[] args = GenericTypeResolver.resolveTypeArguments(getClass(), GenericService.class);
+        return args != null && args[0] != null ? (Class<? extends AbstractEntity>) args[0] : AbstractEntity.class;
+    }
+
     protected GenericService(GenericRepository<E> repository, DTOMapper<E, D> dtoMapper, Validator validator, MessageUtils messageUtils) {
         this.repository = repository;
         this.dtoMapper = dtoMapper;
@@ -72,13 +85,12 @@ public abstract class GenericService<E extends AbstractEntity, D> {
      * @param dto The DTO to be updated.
      * @return The updated DTO.
      * @throws ConstraintViolationException if the entity violates any constraints.
-     * @throws IllegalArgumentException     if the entity is not found in the repository.
+     * @throws EntityNotFoundException     if the entity is not found in the repository.
      */
     public D update(Long id, D dto) {
         Optional<E> objectOpt = this.repository.findById(id);
         if (objectOpt.isEmpty()) {
-            throw new IllegalArgumentException(
-                    messageUtils.getMessage("error.entity.not.found", id));
+            throw new EntityNotFoundException(entityClass(), id);
         }
 
         E entity = dtoMapper.toEntity(dto);
@@ -114,11 +126,11 @@ public abstract class GenericService<E extends AbstractEntity, D> {
      * Deletes the entity by its id.
      *
      * @param id the id of the entity to delete
-     * @throws IllegalArgumentException if the entity is not found in the repository.
+     * @throws EntityNotFoundException if the entity is not found in the repository.
      */
     public void deleteById(Long id) {
         E entity = repository.findById(id)
-                .orElseThrow(() -> new IllegalArgumentException(messageUtils.getMessage("error.entity.not.found", id)));
+                .orElseThrow(() -> new EntityNotFoundException(entityClass(), id));
         entity.setActive(false);
         repository.save(entity);
     }

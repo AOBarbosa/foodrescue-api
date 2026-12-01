@@ -18,7 +18,11 @@ import java.util.stream.Collectors;
  */
 public abstract class AbstractValidator<T> implements Validator<T> {
 
-    protected final List<ValidationError> errors = new ArrayList<>();
+    /**
+     * Per-thread error accumulator: validators are singleton Spring beans, so a
+     * shared mutable list would leak errors between concurrent requests.
+     */
+    private final ThreadLocal<List<ValidationError>> errors = ThreadLocal.withInitial(ArrayList::new);
 
     /**
      * Runs the concrete validation rules, accumulating failures via {@link #addError}.
@@ -35,10 +39,15 @@ public abstract class AbstractValidator<T> implements Validator<T> {
      */
     @Override
     public void validate(T entity) {
-        errors.clear();
-        doValidate(entity);
-        if (!errors.isEmpty()) {
-            throw new ValidationException("Validation failed: " + getMessagesErrors(), errors);
+        errors.get().clear();
+        try {
+            doValidate(entity);
+            List<ValidationError> found = errors.get();
+            if (!found.isEmpty()) {
+                throw new ValidationException("Validation failed: " + getMessagesErrors(), List.copyOf(found));
+            }
+        } finally {
+            errors.remove();
         }
     }
 
@@ -51,7 +60,7 @@ public abstract class AbstractValidator<T> implements Validator<T> {
      * @param code         a stable, machine-readable error code
      */
     protected void addError(String message, String field, Object invalidValue, String code) {
-        errors.add(new ValidationError(message, field, invalidValue, code));
+        errors.get().add(new ValidationError(message, field, invalidValue, code));
     }
 
     /**
@@ -60,6 +69,6 @@ public abstract class AbstractValidator<T> implements Validator<T> {
      * @return the concatenated error messages
      */
     protected String getMessagesErrors() {
-        return errors.stream().map(ValidationError::message).collect(Collectors.joining("; "));
+        return errors.get().stream().map(ValidationError::message).collect(Collectors.joining("; "));
     }
 }

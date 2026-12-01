@@ -21,6 +21,7 @@ import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
@@ -172,6 +173,21 @@ public class RestExceptionHandler {
             ObjectOptimisticLockingFailureException ex, HttpServletRequest request) {
         logWarn(ex, request);
         return build(new ApiError(HttpStatus.CONFLICT, "The resource was modified by another request", MessageCode.OPTIMISTIC_LOCK_CONFLICT));
+    }
+
+    /**
+     * Handles a database integrity violation (e.g. a unique constraint hit by a
+     * concurrent insert that passed the application-level uniqueness check).
+     *
+     * @param ex      the exception
+     * @param request the current request
+     * @return HTTP 409
+     */
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ResponseEntity<ApiResponse<Object>> handleDataIntegrityViolation(
+            DataIntegrityViolationException ex, HttpServletRequest request) {
+        logWarn(ex, request);
+        return build(new ApiError(HttpStatus.CONFLICT, "The request conflicts with existing data", MessageCode.DUPLICATE_ENTITY));
     }
 
     /**

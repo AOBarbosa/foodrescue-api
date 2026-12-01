@@ -122,12 +122,7 @@ public class BeneficiaryBusinessValidator extends AbstractValidator<Beneficiary>
      */
     @Override
     public void validateOperation(Beneficiary entity, BusinessOperation operation) {
-        errors.clear();
-        doValidate(entity);
-
-        if (!errors.isEmpty()) {
-            throw new ValidationException("Validation failed: " + getMessagesErrors(), errors);
-        }
+        validate(entity);
     }
 
     /**

@@ -131,12 +131,7 @@ public class OffererBusinessValidator extends AbstractValidator<Offerer>
      */
     @Override
     public void validateOperation(Offerer entity, BusinessOperation operation) {
-        errors.clear();
-        doValidate(entity);
-
-        if (!errors.isEmpty()) {
-            throw new ValidationException("Validation failed: " + getMessagesErrors(), errors);
-        }
+        validate(entity);
     }
 
     /**
