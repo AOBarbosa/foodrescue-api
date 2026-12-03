@@ -1,0 +1,36 @@
+' Estilo dos diagramas de mudancas (versao 1 -> framework).
+' Reaproveita o estilo UML comum e acrescenta estereotipos de mudanca
+' (estereotipos definidos pelo usuario, validos via perfil UML) com cores
+' de destaque. A cor e apenas apoio visual: o estereotipo carrega a semantica.
+!include style.iuml
+skinparam monochrome false
+skinparam class {
+  BackgroundColor #FFFFFF
+  BorderColor #333333
+  BackgroundColor<<novo>> #D5F0D2
+  BackgroundColor<<renomeado>> #D6E6F7
+  BackgroundColor<<alterado>> #FCEFC7
+  BackgroundColor<<removido>> #EEEEEE
+  FontColor<<removido>> #888888
+  BorderColor<<removido>> #999999
+  StereotypeFontColor<<removido>> #888888
+}
+skinparam package {
+  BackgroundColor #FFFFFF
+  BorderColor #555555
+}
+skinparam note {
+  BackgroundColor #FFFFFF
+  BorderColor #555555
+}
+
+legend top right
+  |= Estereótipo |= Significado |
+  |<back:#D5F0D2> «novo» </back>| classe criada para o framework |
+  |<back:#D6E6F7> «renomeado» </back>| classe da versão 1 com novo nome (e, às vezes, novos membros) |
+  |<back:#FCEFC7> «alterado» </back>| mesma classe, com membros novos ou alterados |
+  |<back:#EEEEEE> «removido» </back>| existia na versão 1 e foi retirada |
+  | (sem estereótipo) | sem mudança estrutural |
+  | ""{novo}"" / ""{antes: …}"" | membro novo / valor anterior |
+  | ""…"" | membros sem mudança omitidos |
+endlegend

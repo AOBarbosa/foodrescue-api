@@ -1,0 +1,285 @@
+@startuml v1-dominio
+' =============================================================================
+'  V1 - Modelo de dominio (PerishRescue framework + instancia FoodRescue)
+'  Notacao: UML 2.5 - ver docs/uml/DIAGRAMA_CLASSES.md
+' =============================================================================
+!include style.iuml
+left to right direction
+
+title V1 · Modelo de domínio — PerishRescue (framework) + FoodRescue (instância)
+
+package "PerishRescue (framework)" as FW {
+
+  package "perishrescue-core" as CORE {
+
+    class Money <<dataType>> {
+      - amount : Real {readOnly}
+      + {static} of(amount : Real) : Money
+      + {static} zero() : Money
+      + isPositive() : Boolean
+      + isGreaterThan(other : Money) : Boolean
+      + isLessThanOrEqualTo(other : Money) : Boolean
+      + add(other : Money) : Money
+      + subtract(other : Money) : Money
+      + applyDiscount(percentage : Percentage) : Money
+    }
+
+    class Percentage <<dataType>> {
+      - value : Real {readOnly}
+      + {static} of(value : Real) : Percentage
+      + asFraction() : Real
+    }
+    note right of Percentage
+      {0 <= value <= 100}
+    end note
+  }
+
+  package "perishrescue-domain" as DOMAIN {
+
+    package entities {
+
+      abstract class AbstractEntity {
+        - creationDate : LocalDateTime {readOnly}
+        - modificationDate : LocalDateTime [0..1]
+        - active : Boolean = true
+        + {abstract} getId() : Integer
+        + {abstract} setId(id : Integer)
+        + prePersist()
+        + preUpdate()
+      }
+
+      class Offerer {
+        - id : Integer {id}
+        - name : String
+        - cnpj : String
+        - address : String
+        - category : String
+        - openingTime : LocalTime
+        - closingTime : LocalTime
+        - email : String
+        - passwordHash : String
+      }
+
+      class Beneficiary {
+        - id : Integer {id}
+        - name : String
+        - document : String
+        - email : String
+        - passwordHash : String
+      }
+
+      abstract class PerishableResource {
+        - id : Integer {id}
+        - name : String
+        - category : String
+        - originalPrice : Money
+        - currentPrice : Money
+        - photoUrl : String [0..1]
+        - stockQuantity : Integer
+        - expirationDate : LocalDate [0..1]
+        + {abstract} criticalDeadline(now : LocalDateTime) : LocalDateTime
+        + lifecycleStart() : LocalDateTime
+      }
+
+      class Offer {
+        - id : Integer {id}
+        - discountedPrice : Money
+        - availableQuantity : Integer
+        - expiresAt : LocalDateTime
+        - status : OfferStatus
+        - priority : Boolean
+        - version : Integer
+        + transitionTo(target : OfferStatus)
+        + takeUnits(units : Integer)
+        + returnUnits(units : Integer) : Boolean
+        + markAsPriority()
+      }
+
+      class Reservation {
+        - id : Integer {id}
+        - quantity : Integer
+        - unitPrice : Money
+        - pickupDeadline : LocalDateTime
+        - pickupCode : String
+        - rescuedAt : LocalDateTime [0..1]
+        - status : ReservationStatus
+        + transitionTo(target : ReservationStatus)
+      }
+
+      class Sale {
+        - id : Integer {id}
+        - quantity : Integer
+        - unitPrice : Money
+        - soldAt : LocalDateTime
+      }
+
+      class DemandForecast {
+        - id : Integer {id}
+        - predictedQuantity : Integer
+        - stockQuantity : Integer
+        - confidence : ForecastConfidence
+        - sampleSize : Integer
+        - source : String
+        - rationale : String [0..1]
+        - calculatedAt : LocalDateTime
+        - forecastUntil : LocalDateTime
+      }
+
+      class AiRecommendation {
+        - id : Integer {id}
+        - type : RecommendationType
+        - suggestedPercentage : Percentage [0..1]
+        - status : RecommendationStatus
+        - previousRecommendationId : Integer [0..1]
+        - respondedAt : LocalDateTime [0..1]
+      }
+    }
+
+    package lifecycle {
+
+      interface LifecycleState<S> <<interface>> {
+        + canTransitionTo(target : S) : Boolean
+        + isTerminal() : Boolean
+      }
+
+      interface "LifecycleState&#60;S → OfferStatus&#62;" as LS_Offer <<interface>>
+      interface "LifecycleState&#60;S → ReservationStatus&#62;" as LS_Reservation <<interface>>
+
+      class LifecycleStateMachine <<utility>> {
+        + {static} transition<S>(entity : String, id : Integer, current : S, target : S) : S
+      }
+    }
+
+    package enums {
+
+      enum OfferStatus <<enumeration>> {
+        AVAILABLE
+        SOLD_OUT
+        EXPIRED
+        WITHDRAWN
+        --
+        + canTransitionTo(target : OfferStatus) : Boolean
+        + isTerminal() : Boolean
+        + isOpen() : Boolean
+        + {static} openStatuses() : OfferStatus [0..*]
+      }
+
+      enum ReservationStatus <<enumeration>> {
+        RESERVED
+        RESCUED
+        EXPIRED
+        CANCELLED
+        --
+        + canTransitionTo(target : ReservationStatus) : Boolean
+        + isTerminal() : Boolean
+      }
+
+      enum ForecastConfidence <<enumeration>> {
+        LOW
+        MEDIUM
+        HIGH
+      }
+
+      enum RecommendationType <<enumeration>> {
+        DISCOUNT
+        SURPLUS_DESTINATION
+        DONATION
+      }
+
+      enum RecommendationStatus <<enumeration>> {
+        PENDING
+        ACCEPTED
+        ADJUSTED
+        REFUSED
+        EXPIRED
+      }
+
+      enum RecommendationDecision <<enumeration>> {
+        ACCEPT
+        ADJUST
+        REFUSE
+      }
+
+      enum IndicatorPeriod <<enumeration>> {
+        DAY
+        WEEK
+        MONTH
+        CUSTOM
+      }
+    }
+  }
+}
+
+package "FoodRescue (instância)" as INST {
+  package "foodrescue.domain" as FDOMAIN {
+
+    class FoodItem {
+      - allergens : Allergen [0..*]
+      - storageTemperature : StorageTemperature [0..1]
+      - surpriseBag : Boolean
+      + criticalDeadline(now : LocalDateTime) : LocalDateTime
+    }
+
+    enum Allergen <<enumeration>> {
+      GLUTEN
+      LACTOSE
+      EGGS
+      NUTS
+      PEANUTS
+      SOY
+      FISH
+      SHELLFISH
+    }
+
+    enum StorageTemperature <<enumeration>> {
+      AMBIENT
+      REFRIGERATED
+      HEATED
+    }
+  }
+}
+
+' ---------------------------------------------------------------- generalizacao
+AbstractEntity <|-- Offerer
+AbstractEntity <|-- Beneficiary
+AbstractEntity <|-- PerishableResource
+AbstractEntity <|-- Offer
+AbstractEntity <|-- Reservation
+AbstractEntity <|-- Sale
+AbstractEntity <|-- DemandForecast
+AbstractEntity <|-- AiRecommendation
+PerishableResource <|-- FoodItem
+
+' ------------------------------------------------- associacoes (navegaveis ->)
+PerishableResource "0..*" --> "-offerer\n1" Offerer
+Offer "0..*" --> "-resource\n1" PerishableResource
+Reservation "0..*" --> "-offer\n1" Offer
+Reservation "0..*" --> "-beneficiary\n1" Beneficiary
+Sale "0..*" --> "-resource\n1" PerishableResource
+DemandForecast "0..*" --> "-resource\n1" PerishableResource
+AiRecommendation "0..*" --> "-resource\n1" PerishableResource
+
+' ------------------------------------------- template binding + realizacao
+LS_Offer ..> LifecycleState : <<bind>>\n<S → OfferStatus>
+LS_Reservation ..> LifecycleState : <<bind>>\n<S → ReservationStatus>
+OfferStatus ..|> LS_Offer
+ReservationStatus ..|> LS_Reservation
+
+' ---------------------------------------------------------------- dependencias
+Offer ..> LifecycleStateMachine : <<use>>
+Reservation ..> LifecycleStateMachine : <<use>>
+Money ..> Percentage : <<use>>
+
+note right of LifecycleStateMachine
+  Frozen spot: estados e transições
+  são fixos no kernel; instâncias
+  reagem via eventos de domínio.
+end note
+
+note left of FoodItem
+  Redefine criticalDeadline():
+  min(fechamento do Offerer hoje,
+      fim do dia de expirationDate)
+end note
+
+@enduml

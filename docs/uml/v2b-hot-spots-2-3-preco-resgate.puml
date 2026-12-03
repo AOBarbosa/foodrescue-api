@@ -1,0 +1,173 @@
+@startuml v2b-hot-spots-2-3-preco-resgate
+' =============================================================================
+'  V2b - Hot spots 2 (precificacao) e 3 (regras de resgate), os clientes
+'        congelados que os usam e como a instancia FoodRescue os preenche.
+'  Notacao: UML 2.5 - ver docs/uml/DIAGRAMA_CLASSES.md
+' =============================================================================
+!include style.iuml
+left to right direction
+
+title V2b · Hot spots 2 e 3 — precificação e regras de resgate
+
+package "PerishRescue (framework)" as FW {
+
+  package "perishrescue-business" as BUSINESS {
+
+    package services {
+      class OfferService
+      class ReservationService
+    }
+
+    package pricing {
+
+      class PriceCalculator {
+        - maxDiscount : Real {readOnly}
+        + offerPrice(resource : PerishableResource, askingPrice : Money, now : LocalDateTime) : Money
+        + unitPriceFor(offer : Offer, beneficiary : Beneficiary, now : LocalDateTime) : Money
+      }
+
+      interface PricingPolicy <<interface>> {
+        + discountFor(context : PricingContext) : Percentage
+      }
+
+      class PricingContext <<dataType>> {
+        + resource : PerishableResource {readOnly}
+        + beneficiary : Beneficiary [0..1] {readOnly}
+        + now : LocalDateTime {readOnly}
+        + optionalBeneficiary() : Beneficiary [0..1]
+      }
+
+      class StepwiseDepreciationPolicy {
+        - reference : TimeReference {readOnly}
+        - unit : ChronoUnit {readOnly}
+        - steps : NavigableMap<K → Integer, V → Percentage> {readOnly}
+        + discountFor(context : PricingContext) : Percentage
+        + {static} parseSteps(spec : String) : Map<K → Integer, V → Percentage>
+      }
+
+      enum TimeReference <<enumeration>> {
+        UNTIL_DEADLINE
+        SINCE_START
+      }
+    }
+
+    package rescue {
+
+      interface RescueRule <<interface>> {
+        + check(context : RescueContext) : ValidationError [0..1]
+      }
+
+      class RescueContext <<dataType>> {
+        + offer : Offer {readOnly}
+        + beneficiary : Beneficiary {readOnly}
+        + quantity : Integer {readOnly}
+        + now : LocalDateTime {readOnly}
+        + attributes : Map<K → String, V → Object> {readOnly}
+      }
+
+      class MinimumLotRule {
+        - minUnits : Integer {readOnly}
+        + check(context : RescueContext) : ValidationError [0..1]
+      }
+
+      class PickupWindowRule {
+        + check(context : RescueContext) : ValidationError [0..1]
+      }
+
+      class QuotaPerBeneficiaryRule {
+        - maxUnits : Integer {readOnly}
+        + check(context : RescueContext) : ValidationError [0..1]
+      }
+
+      interface ReservationHistory <<interface>> {
+        + unitsReservedBy(beneficiaryId : Integer, from : LocalDateTime, to : LocalDateTime) : Integer
+      }
+
+      class RepositoryReservationHistory {
+        + unitsReservedBy(beneficiaryId : Integer, from : LocalDateTime, to : LocalDateTime) : Integer
+      }
+    }
+
+    package autoconfigure {
+      class PerishRescueDefaultsAutoConfiguration {
+        + stepwiseDepreciationPolicy(reference : TimeReference, unit : ChronoUnit, steps : String) : PricingPolicy
+        + deadlineForecastHorizon(granularity : ChronoUnit) : ForecastHorizon
+      }
+    }
+  }
+}
+
+package "FoodRescue (instância)" as INST {
+
+  class FoodItemPricingPolicy {
+    ~ {static} SURPRISE_BAG_DISCOUNT : Percentage = 75 {readOnly}
+    + discountFor(context : PricingContext) : Percentage
+  }
+
+  class FoodRescueRulesConfiguration {
+    ~ {static} DAILY_UNITS_PER_CPF : Integer = 3 {readOnly}
+    + dailyQuotaPerCpf() : RescueRule
+    + pickupWithinBusinessHours() : RescueRule
+  }
+}
+
+' ======================================================= HOT SPOT 2: preco
+OfferService "0..*" --> "-priceCalculator\n1" PriceCalculator
+ReservationService "0..*" --> "-priceCalculator\n1" PriceCalculator
+PriceCalculator "0..*" --> "-pricingPolicy\n1" PricingPolicy
+PricingPolicy ..> PricingContext : <<use>>
+PricingPolicy <|.. StepwiseDepreciationPolicy
+PricingPolicy <|.. FoodItemPricingPolicy
+StepwiseDepreciationPolicy +-- TimeReference
+FoodItemPricingPolicy *--> "-hoursUntilClosing\n1" PricingPolicy
+FoodItemPricingPolicy ..> StepwiseDepreciationPolicy : <<instantiate>>
+PerishRescueDefaultsAutoConfiguration ..> StepwiseDepreciationPolicy : <<instantiate>>
+
+' ===================================================== HOT SPOT 3: resgate
+ReservationService "0..*" --> "-rescueRules\n0..*" RescueRule
+ReservationService "0..*" --> "-reservationHistory\n1" ReservationHistory
+RescueRule ..> RescueContext : <<use>>
+RescueRule <|.. MinimumLotRule
+RescueRule <|.. PickupWindowRule
+RescueRule <|.. QuotaPerBeneficiaryRule
+RescueContext "0..*" --> "+history\n1" ReservationHistory
+ReservationHistory <|.. RepositoryReservationHistory
+FoodRescueRulesConfiguration ..> QuotaPerBeneficiaryRule : <<instantiate>>
+FoodRescueRulesConfiguration ..> PickupWindowRule : <<instantiate>>
+
+' ==================================================================== notas
+note left of PriceCalculator
+  Cliente congelado do hot spot 2:
+  preço da política = originalPrice com o
+  desconto limitado a maxDiscount (padrão 90%);
+  prevalece o menor entre esse preço e o
+  preço vigente (pedido ou da oferta).
+end note
+
+note right of FoodItemPricingPolicy
+  surpriseBag → 75% de desconto;
+  senão delega a hoursUntilClosing
+  (Stepwise UNTIL_DEADLINE em HOURS:
+   faltando 4h → 30%, 1h → 70%).
+end note
+
+note left of ReservationService
+  Hot spot 3: executa todas as RescueRule
+  registradas (0..*) e reporta todas as
+  violações juntas (HTTP 422).
+end note
+
+note right of FoodRescueRulesConfiguration
+  3 unidades por CPF por dia +
+  retirada dentro do horário
+  de funcionamento.
+end note
+
+note right of PerishRescueDefaultsAutoConfiguration
+  Padrões criados só se a instância não declarar
+  o próprio bean (@ConditionalOnMissingBean).
+  FoodRescue declara FoodItemPricingPolicy, então
+  a StepwiseDepreciationPolicy padrão não é criada.
+end note
+
+@enduml

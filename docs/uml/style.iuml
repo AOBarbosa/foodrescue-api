@@ -1,0 +1,17 @@
+' Estilo comum aos diagramas: aproxima a saida do PlantUML da notacao UML 2.5.
+' - strictuml: pontas de seta e losangos conforme a especificacao UML
+' - sem os icones circulares (C/I/E/A) do PlantUML, que nao existem na UML;
+'   o tipo do classificador vem do estereotipo/palavra-chave (<<interface>>,
+'   <<enumeration>>, <<dataType>>, <<utility>>) e da fonte italica (abstrato)
+' - visibilidade em texto (+ - # ~) em vez de icones
+' - compartimentos vazios suprimidos (permitido pela UML)
+skinparam style strictuml
+hide circle
+hide empty members
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+skinparam monochrome true
+skinparam defaultFontName Helvetica
+skinparam packageStyle folder
+skinparam nodesep 40
+skinparam ranksep 60

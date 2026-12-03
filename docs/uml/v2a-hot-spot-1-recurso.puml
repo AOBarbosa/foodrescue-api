@@ -1,0 +1,95 @@
+@startuml v2a-hot-spot-1-recurso
+' =============================================================================
+'  V2a - Hot spot 1: recurso perecivel. A instancia cria uma subclasse
+'        concreta de PerishableResource e vincula o mapper e o controller
+'        genericos do framework a ela.
+'  Notacao: UML 2.5 - ver docs/uml/DIAGRAMA_CLASSES.md
+' =============================================================================
+!include style.iuml
+left to right direction
+
+title V2a · Hot spot 1 — recurso perecível
+
+package "PerishRescue (framework)" as FW {
+
+  package "perishrescue-domain" as DOMAIN {
+
+    abstract class PerishableResource {
+      + {abstract} criticalDeadline(now : LocalDateTime) : LocalDateTime
+      + lifecycleStart() : LocalDateTime
+    }
+
+    interface ResourceTypeMapper<R, Q, D> <<interface>> {
+      + resourceType() : Class<T → R>
+      + toNewEntity(request : Q) : R
+      + toDto(resource : R) : D
+    }
+  }
+
+  package "perishrescue-rest" as REST {
+
+    abstract class AbstractResourceController<R, Q, D> {
+      - resourceService : ResourceService {readOnly}
+      - mapper : ResourceTypeMapper<R, Q, D> {readOnly}
+      + create(request : Q, principal : AuthenticatedPrincipal) : D
+      + list(principal : AuthenticatedPrincipal) : D [0..*]
+      + findById(id : Integer, principal : AuthenticatedPrincipal) : D
+      + updateInventory(id : Integer, request : UpdateResourceInventoryRequest, principal : AuthenticatedPrincipal) : ResourceInventoryUpdateDTO
+    }
+  }
+}
+
+package "FoodRescue (instância)" as INST {
+
+  class FoodItem {
+    - allergens : Allergen [0..*]
+    - storageTemperature : StorageTemperature [0..1]
+    - surpriseBag : Boolean
+    + criticalDeadline(now : LocalDateTime) : LocalDateTime
+  }
+
+  class RegisterFoodItemDTO <<dataType>>
+  class FoodItemDTO <<dataType>>
+
+  interface "ResourceTypeMapper&#60;R → FoodItem, Q → RegisterFoodItemDTO, D → FoodItemDTO&#62;" as RTM_Food <<interface>>
+  abstract class "AbstractResourceController&#60;R → FoodItem, Q → RegisterFoodItemDTO, D → FoodItemDTO&#62;" as ARC_Food
+
+  class FoodItemMapper {
+    + resourceType() : Class<T → FoodItem>
+    + toNewEntity(request : RegisterFoodItemDTO) : FoodItem
+    + toDto(item : FoodItem) : FoodItemDTO
+  }
+
+  class FoodItemController
+}
+
+PerishableResource <|-- FoodItem
+ResourceTypeMapper <.. RTM_Food : <<bind>>\n<R → FoodItem,\nQ → RegisterFoodItemDTO,\nD → FoodItemDTO>
+AbstractResourceController <.. ARC_Food : <<bind>>\n<R → FoodItem,\nQ → RegisterFoodItemDTO,\nD → FoodItemDTO>
+RTM_Food <|.. FoodItemMapper
+ARC_Food <|-- FoodItemController
+FoodItemController ..> FoodItemMapper : <<use>>
+FoodItemMapper ..> FoodItem : <<instantiate>>
+FoodItemMapper ..> FoodItemDTO : <<instantiate>>
+FoodItemMapper ..> RegisterFoodItemDTO : <<use>>
+
+note right of PerishableResource
+  Hot spot 1: uma subclasse concreta
+  por tipo de recurso, que define
+  criticalDeadline() (fim da vida útil).
+end note
+
+note left of FoodItem
+  criticalDeadline() =
+  min(fechamento do Offerer hoje,
+      fim do dia de expirationDate)
+end note
+
+note right of AbstractResourceController
+  Cadastro, listagem, consulta e estoque,
+  com autorização e validação, são herdados.
+  As operações retornam ResponseEntity<ApiResponse<…>>;
+  aqui aparece só o tipo do conteúdo (D).
+end note
+
+@enduml
