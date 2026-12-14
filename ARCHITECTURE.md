@@ -4,18 +4,143 @@ Foundation laid by issue #1. This document describes the conventions every
 UC issue (#2–#13) builds on — read it before adding a new entity, service,
 repository or endpoint.
 
+> **Phase 2 (done):** the code base is now the **PerishRescue Framework**,
+> with FoodRescue as its first instance. Steps E1–E7 are in place: the
+> module layout, the universal actors, the lifecycle state machine and the
+> four hot spots (perishable resource, pricing, rescue rules, forecast
+> horizon). See [CHANGELOG.md](CHANGELOG.md) for what changed in each step
+> and [docs/DOCUMENTACAO_SISTEMA.md](docs/DOCUMENTACAO_SISTEMA.md) for the
+> full system documentation.
+
 ## Modules and what lives where
+
+```
+framework/            the PerishRescue kernel (no instance-specific code may import from instances/)
+  perishrescue-core
+  perishrescue-domain
+  perishrescue-persistence
+  perishrescue-business
+  perishrescue-rest
+instances/
+  foodrescue          instance 1: the runnable Spring Boot application
+```
 
 | Module | Package | Contains |
 |---|---|---|
-| `core` | `br.com.seudominio.foodrescue.core` | Framework-light building blocks with no domain knowledge: `Money`/`Percentage` value objects, `TimeProvider`, `MessageUtils` (i18n), the `core.validation` framework (`Validator<T>`, `AbstractValidator<T>`, `BusinessOperation`, `ValidationError`, `ValidationException`). |
-| `domain` | `br.com.seudominio.foodrescue.domain` | JPA entities (`entities`), their builders (`builders`), enums (`enums`), DTOs (`dtos`), entity↔DTO mappers (`mappers`), JPA converters for `core` value objects (`converter`), the domain exception hierarchy (`exception`). |
-| `persistence` | `br.com.seudominio.foodrescue.persistence` | `GenericRepository<T>` and one concrete Spring Data repository per aggregate (`repositories`). |
-| `business` | `br.com.seudominio.foodrescue.business` | `GenericService<E,D>` and one concrete service per aggregate (`services`), business validators (`validation`), cross-cutting error codes (`helpers.MessageCode`), shared beans like `PasswordEncoder` (`config`). |
-| `rest` | `br.com.seudominio.foodrescue.rest` | Controllers, the `ApiResponse`/`ApiError`/`ApiSubError` response envelope (`dtos`), JWT security (`security`), the global exception handler (`exception`), Swagger config (`config`). |
+| `perishrescue-core` | `br.com.seudominio.perishrescue.core` | Framework-light building blocks with no domain knowledge: `Money`/`Percentage` value objects, `TimeProvider`, `MessageUtils` (i18n), the `core.validation` framework (`Validator<T>`, `AbstractValidator<T>`, `BusinessOperation`, `ValidationError`, `ValidationException`). |
+| `perishrescue-domain` | `br.com.seudominio.perishrescue.domain` | JPA entities (`entities`), their builders (`builders`), enums (`enums`), DTOs (`dtos`), entity↔DTO mappers (`mappers`), JPA converters for `core` value objects (`converter`), the domain exception hierarchy (`exception`). |
+| `perishrescue-persistence` | `br.com.seudominio.perishrescue.persistence` | `GenericRepository<T>` and one concrete Spring Data repository per aggregate (`repositories`), Liquibase changelogs. |
+| `perishrescue-business` | `br.com.seudominio.perishrescue.business` | `GenericService<E,D>` and one concrete service per aggregate (`services`), business validators (`validation`), cross-cutting error codes (`helpers.MessageCode`), shared beans like `PasswordEncoder` (`config`). |
+| `perishrescue-rest` | `br.com.seudominio.perishrescue.rest` | Controllers, the `ApiResponse`/`ApiError`/`ApiSubError` response envelope (`dtos`), JWT security (`security`), the global exception handler (`exception`), Swagger config (`config`), and `@EnablePerishRescue` (`boot`). A plain library jar: it is not runnable on its own. |
+| `foodrescue` | `br.com.seudominio.foodrescue` | `FoodRescueApplication` (`@SpringBootApplication` + `@EnablePerishRescue`), the `FoodItem` resource type (`domain`, `dtos`, `mappers`, `rest`), its Liquibase changelog, `application.properties`, the executable jar. |
 
-Dependency direction: `rest → business → persistence → domain → core`. A
-module never depends on one above it in this list.
+Dependency direction: `foodrescue → rest → business → persistence → domain → core`.
+A module never depends on one above it in this list.
+
+### How an instance plugs the framework in
+
+The instance's main class carries `@EnablePerishRescue`, which imports
+`PerishRescueConfiguration`. That class component-scans
+`br.com.seudominio.perishrescue`, registers the same package as an
+auto-configuration package (so Spring Boot finds the framework's JPA entities
+and repositories **in addition to** the instance's own package) and enables
+scheduling. Don't add `@EntityScan`/`@EnableJpaRepositories` to an instance:
+they replace the scanned packages instead of adding to them.
+`FoodRescueApplicationTest` boots the whole context against H2 and fails if
+this wiring breaks.
+
+### Universal actors (frozen spot)
+
+`Offerer` (the establishment: CNPJ, address, free-text `category`, daily
+`openingTime`/`closingTime`) and `Beneficiary` (who reserves and rescues:
+CPF in `document`, unique and check-digit validated) are kernel entities used
+as-is by every instance. JWT roles are `OFFERER` and `BENEFICIARY`; routes are
+`/offerers` and `/beneficiaries`.
+
+### Hot spot 1: the perishable resource
+
+`PerishableResource` is an **abstract** entity (`@Inheritance(JOINED)`, table
+`resources`) with what every perishable item shares. An instance adds one
+concrete subclass per kind of item, with:
+
+1. **Entity**: `extends PerishableResource`, own table, own attributes, and
+   `criticalDeadline(LocalDateTime now)` (the end of the item's useful life).
+   A static `builder()` returning `new ResourceBuilder<>(MyItem::new)` gives
+   it the common fluent builder.
+2. **DTOs**: a registration request and a response.
+3. **Mapper**: a `@Component` implementing `ResourceTypeMapper<R, Q, D>`.
+4. **Controller**: a `@RestController` with its own `@RequestMapping` that
+   `extends AbstractResourceController<R, Q, D>` and only calls `super(...)`.
+   Register/list/find/inventory, authorization and validation are inherited.
+5. **Changelog**: the subclass table (PK = FK to `resources(id)`) and its
+   `_aud` table (no `revtype`; FK `(rev, id)` → `resources_aud`).
+
+`FoodItem` / `FoodItemController` in the FoodRescue instance are the
+reference implementation. The kernel's own tests use
+`domain.testsupport.TestResource`, published by `perishrescue-domain` as a
+test-jar, so the framework is tested without any instance.
+
+### Lifecycle and reservation flow (frozen spot)
+
+`domain.lifecycle.LifecycleStateMachine` enforces the transitions declared by
+the status enums; entities move only through `transitionTo(...)`:
+
+- `OfferStatus`: `AVAILABLE ⇄ SOLD_OUT` (units reserved / returned), both →
+  `EXPIRED` (deadline passed) or `WITHDRAWN` (closed by hand, superseded by a
+  new price, stock ran out). An offer's default deadline is its resource's
+  `criticalDeadline(now)`.
+- `ReservationStatus`: `RESERVED` → `RESCUED` (offerer confirms the pickup code
+  at `POST /reservations/{id}/pickup`; units leave the stock), `CANCELLED`
+  (`POST /reservations/{id}/cancel`) or `EXPIRED` (pickup window passed); the
+  last two give the units back to the offer.
+
+`ReservationService.reserve(...)` is the Template Method: load → check every
+`RescueRule` (hot spot 3) → price the unit with `PriceCalculator` (hot spot 2)
+and freeze it → take the units (`@Version`) → create the reservation with a
+pickup code and `pickupDeadline = min(now + pickup tolerance, offer deadline)`
+→ publish `ReservationStatusChangedEvent`. `ExpirationMonitor` and
+`RepricingScheduler` run the automatic transitions and repricing. Every
+transition publishes `OfferStatusChangedEvent` / `ReservationStatusChangedEvent`:
+instances react to those events instead of changing the flow.
+
+### Hot spots 2, 3 and 4, and how defaults are overridden
+
+| Hot spot | Interface | Framework default | FoodRescue |
+|---|---|---|---|
+| 2. Pricing | `business.pricing.PricingPolicy` | `StepwiseDepreciationPolicy` from `perishrescue.pricing.reference/unit/steps` (no steps = no discount) | `FoodItemPricingPolicy`: 75% for surprise bags, else 30%/70% from 4h/1h before closing |
+| 3. Rescue rules | `business.rescue.RescueRule` (every bean is checked) | none; reusable `QuotaPerBeneficiaryRule`, `PickupWindowRule`, `MinimumLotRule` | `FoodRescueRulesConfiguration`: 3 units per CPF per day + pickup within business hours |
+| 4. Forecast horizon | `business.forecast.ForecastHorizon` (+ `DemandForecastStrategy`, `perishrescue.forecast.business-description`) | `DeadlineForecastHorizon`: from now until the resource's `criticalDeadline`, in `perishrescue.forecast.granularity` (`HOURS`) | the default: until each offerer's own closing time, in hours; the Gemini prompt describes a small food business |
+
+Kernel rules around pricing (`PriceCalculator`): the policy discount is capped
+at `perishrescue.pricing.max-discount` (default 90), the larger of the policy's
+discount and the one already in the asking price wins, and repricing never
+raises a price. Rescue rules all run and their violations are reported
+together (422); the kernel's own invariants are not rules and always apply.
+
+Defaults live in `business.autoconfigure.PerishRescueDefaultsAutoConfiguration`,
+registered in `META-INF/spring/...AutoConfiguration.imports` and excluded from
+the kernel's component scan, so `@ConditionalOnMissingBean` is evaluated after
+the instance's beans: an instance overrides a default just by declaring its
+own bean.
+
+| Property | Default | Meaning |
+|---|---|---|
+| `perishrescue.pricing.max-discount` | `90` | Largest discount a pricing policy may grant (%) |
+| `perishrescue.pricing.reference` / `.unit` / `.steps` | `UNTIL_DEADLINE` / `HOURS` / empty | Default stepwise policy |
+| `perishrescue.pricing.repricing-interval-ms` | `300000` | Repricing period |
+| `perishrescue.reservation.pickup-tolerance-minutes` | `120` | How long a reservation waits for pickup |
+| `perishrescue.lifecycle.check-interval-ms` | `60000` | Expiration check period |
+| `perishrescue.forecast.granularity` | `HOURS` | Unit of the forecast window (`HOURS` or `DAYS`) |
+| `perishrescue.forecast.business-description` | generic | How the business is described to the AI forecast |
+| `perishrescue.api.title` / `.description` | `PerishRescue API` | Swagger UI title and description |
+| `app.surplus.donate-when-exhausted` | `false` | Whether the surplus strategy may suggest a donation after a priority exposure |
+
+### Liquibase
+
+The kernel ships `db/changelog/perishrescue-master.xml`. An instance points
+`spring.liquibase.change-log` at its own master, which includes the kernel
+master first and then its own changesets (FoodRescue:
+`db/changelog/foodrescue-master.xml`).
 
 ## Entities
 
@@ -37,7 +162,7 @@ Each entity is `@Audited` (Hibernate Envers): every insert/update/delete is
 recorded in a `<table>_aud` row linked to `revinfo`. If you add a new
 `@Audited` entity, you must also add its `_aud` table and sequence to a
 Liquibase changeset — Envers does **not** create it automatically under
-`ddl-auto=validate` (see `persistence/src/main/resources/db/changelog/changes/0010-*`
+`ddl-auto=validate` (see `framework/perishrescue-persistence/src/main/resources/db/changelog/changes/0010-*`
 for the pattern, and the commit history for how the exact column set was
 derived from a real Hibernate schema dump rather than guessed).
 
@@ -154,7 +279,7 @@ A concrete validator (e.g. `ConsumerBusinessValidator`) extends
 - **Documentation**: every controller/DTO carries `@Tag`/`@Operation`/
   bean-validation annotations; Swagger UI authenticates via the `bearerAuth`
   JWT scheme configured in `rest.config.OpenApiConfig`.
-- **Locale**: `FoodRescueApiApplication.main()` forces `Locale.setDefault(Locale.US)`
+- **Locale**: `FoodRescueApplication.main()` (in the instance) forces `Locale.setDefault(Locale.US)`
   so bean-validation messages stay in English regardless of the host
   machine's locale — don't remove it.
 

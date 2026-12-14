@@ -1,0 +1,164 @@
+@startuml m1-mudancas-dominio
+' =============================================================================
+'  M1 - Mudancas no modelo de dominio: versao 1 (FoodRescue monolitica)
+'       -> framework PerishRescue + instancia FoodRescue.
+'  Notacao: UML 2.5 + estereotipos de mudanca (ver style-mudancas.iuml)
+' =============================================================================
+!include style-mudancas.iuml
+left to right direction
+
+title M1 · Mudanças no modelo de domínio — versão 1 → framework PerishRescue
+
+package "PerishRescue (framework) · perishrescue-domain" as FW {
+
+  abstract class AbstractEntity {
+    …
+  }
+
+  class "Offerer\n{antes: Establishment}" as Offerer <<renomeado>> {
+    - category : String {antes: EstablishmentCategory}
+    - openingTime : LocalTime {novo}
+    - closingTime : LocalTime {novo}
+    …
+  }
+
+  enum EstablishmentCategory <<removido>> {
+    BAKERY
+    RESTAURANT
+    MARKET
+    SNACK_BAR
+  }
+
+  class "Beneficiary\n{antes: Consumer}" as Beneficiary <<renomeado>> {
+    - document : String {novo}
+    …
+  }
+
+  abstract class "PerishableResource\n{antes: Product}" as PerishableResource <<renomeado>> {
+    …
+    + {abstract} criticalDeadline(now : LocalDateTime) : LocalDateTime {novo}
+    + lifecycleStart() : LocalDateTime {novo}
+  }
+
+  class Offer <<alterado>> {
+    …
+    + transitionTo(target : OfferStatus) {novo}
+    + takeUnits(units : Integer) {novo}
+    + returnUnits(units : Integer) : Boolean {novo}
+  }
+
+  enum OfferStatus <<alterado>> {
+    AVAILABLE {antes: ACTIVE}
+    SOLD_OUT {novo}
+    EXPIRED {novo}
+    WITHDRAWN {antes: CLOSED}
+  }
+
+  class "Reservation\n{antes: OfferOrder}" as Reservation <<renomeado>> {
+    - unitPrice : Money {novo}
+    - pickupDeadline : LocalDateTime {novo}
+    - pickupCode : String {novo}
+    - rescuedAt : LocalDateTime [0..1] {novo}
+    …
+    + transitionTo(target : ReservationStatus) {novo}
+  }
+
+  enum "ReservationStatus\n{antes: OfferOrderStatus}" as ReservationStatus <<renomeado>> {
+    RESERVED
+    RESCUED {novo}
+    EXPIRED {novo}
+    CANCELLED
+  }
+
+  interface LifecycleState<S> <<interface>> <<novo>> {
+    + canTransitionTo(target : S) : Boolean
+    + isTerminal() : Boolean
+  }
+
+  class LifecycleStateMachine <<utility>> <<novo>> {
+    + {static} transition<S>(entity : String, id : Integer, current : S, target : S) : S
+  }
+
+  class Sale {
+    …
+  }
+
+  class DemandForecast {
+    …
+  }
+
+  class AiRecommendation {
+    …
+  }
+
+  enum RecommendationType <<alterado>> {
+    DISCOUNT
+    SURPLUS_DESTINATION
+    DONATION {novo}
+  }
+}
+
+package "FoodRescue (instância) · foodrescue.domain" as INST {
+
+  class FoodItem <<novo>> {
+    - allergens : Allergen [0..*]
+    - storageTemperature : StorageTemperature [0..1]
+    - surpriseBag : Boolean
+    + criticalDeadline(now : LocalDateTime) : LocalDateTime
+  }
+
+  enum Allergen <<novo>> {
+    GLUTEN
+    LACTOSE
+    …
+  }
+
+  enum StorageTemperature <<novo>> {
+    AMBIENT
+    REFRIGERATED
+    HEATED
+  }
+}
+
+' ---------------------------------------------------------------- relacoes
+AbstractEntity <|-- Offerer
+AbstractEntity <|-- Beneficiary
+AbstractEntity <|-- PerishableResource
+AbstractEntity <|-- Offer
+AbstractEntity <|-- Reservation
+AbstractEntity <|-- Sale
+AbstractEntity <|-- DemandForecast
+AbstractEntity <|-- AiRecommendation
+PerishableResource <|-- FoodItem
+
+PerishableResource "0..*" --> "-offerer {antes: establishment}\n1" Offerer
+Offer "0..*" --> "-resource {antes: product}\n1" PerishableResource
+Sale "0..*" --> "-resource {antes: product}\n1" PerishableResource
+DemandForecast "0..*" --> "-resource {antes: product}\n1" PerishableResource
+AiRecommendation "0..*" --> "-resource {antes: product}\n1" PerishableResource
+Reservation "0..*" --> "-offer\n1" Offer
+Reservation "0..*" --> "-beneficiary {antes: consumer}\n1" Beneficiary
+
+interface "LifecycleState&#60;S → OfferStatus&#62;" as LS_Offer <<interface>> <<novo>>
+interface "LifecycleState&#60;S → ReservationStatus&#62;" as LS_Reservation <<interface>> <<novo>>
+LifecycleState <.. LS_Offer : <<bind>>\n<S → OfferStatus>
+LifecycleState <.. LS_Reservation : <<bind>>\n<S → ReservationStatus>
+LS_Offer <|.. OfferStatus
+LS_Reservation <|.. ReservationStatus
+Offer ..> LifecycleStateMachine : <<use>>
+Reservation ..> LifecycleStateMachine : <<use>>
+
+note bottom of EstablishmentCategory
+  Categoria vira texto livre, validado pela
+  propriedade perishrescue.offerer.categories
+  (FoodRescue: BAKERY, RESTAURANT, MARKET, SNACK_BAR).
+end note
+
+note right of FoodItem
+  O que era específico de alimento sai do
+  kernel e vai para a instância: Product
+  vira a abstração PerishableResource e
+  FoodItem é a subclasse concreta.
+end note
+
+@enduml

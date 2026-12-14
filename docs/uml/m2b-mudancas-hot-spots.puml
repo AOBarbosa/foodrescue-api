@@ -1,0 +1,135 @@
+@startuml m2b-mudancas-hot-spots
+' =============================================================================
+'  M2b - Mudancas na camada de negocio: hot spots 2, 3 e 4, estrategias e
+'        eventos. Versao 1 -> framework PerishRescue + instancia FoodRescue.
+'  Notacao: UML 2.5 + estereotipos de mudanca (ver style-mudancas.iuml)
+' =============================================================================
+!include style-mudancas.iuml
+left to right direction
+
+title M2b · Mudanças na camada de negócio: hot spots 2–4 — versão 1 → framework
+
+package "PerishRescue (framework) · perishrescue-business" as FW {
+
+  package "pricing (hot spot 2)" as PRC {
+    class PriceCalculator <<novo>> {
+      + unitPriceFor(offer : Offer, beneficiary : Beneficiary, now : LocalDateTime) : Money
+    }
+    interface PricingPolicy <<interface>> <<novo>> {
+      + discountFor(context : PricingContext) : Percentage
+    }
+    class StepwiseDepreciationPolicy <<novo>>
+  }
+
+  package "rescue (hot spot 3)" as RSC {
+    interface RescueRule <<interface>> <<novo>> {
+      + check(context : RescueContext) : ValidationError [0..1]
+    }
+    class QuotaPerBeneficiaryRule <<novo>>
+    class PickupWindowRule <<novo>>
+    class MinimumLotRule <<novo>>
+  }
+
+  package "forecast (hot spot 4)" as FCT {
+    interface ForecastHorizon <<interface>> <<novo>> {
+      + windowFor(resource : PerishableResource, now : LocalDateTime) : ForecastWindow
+    }
+    class DeadlineForecastHorizon <<novo>>
+    class ForecastWindow <<dataType>> <<novo>>
+    class ForecastContext <<dataType>> <<alterado>> {
+      + window : ForecastWindow {antes: now, closingAt}
+      + businessDescription : String {novo}
+      + resourceName : String {antes: productName}
+      …
+    }
+    interface DemandForecastStrategy <<interface>>
+    class "HistoricalAverageForecastStrategy\n{antes: WeekdayHourlyAverageForecastStrategy}" as HistoricalAverageForecastStrategy <<renomeado>>
+    class GeminiDemandForecastStrategy
+  }
+
+  package strategy {
+    class DiscountContext <<dataType>> <<alterado>> {
+      + window : ForecastWindow {antes: hoursUntilClosing}
+      …
+    }
+    class SurplusContext <<dataType>> <<alterado>> {
+      + window : ForecastWindow {antes: hoursUntilClosing}
+      …
+    }
+    enum SurplusAction <<alterado>> {
+      ADDITIONAL_DISCOUNT
+      PRIORITIZE
+      DONATE {novo}
+    }
+  }
+
+  package event {
+    interface DomainEventPublisher <<interface>>
+    class OfferStatusChangedEvent <<dataType>> <<novo>>
+    class ReservationStatusChangedEvent <<dataType>> <<novo>>
+    class "ResourceStockDepletedEvent\n{antes: ProductStockDepletedEvent}" as ResourceStockDepletedEvent <<dataType>> <<renomeado>>
+  }
+
+  package autoconfigure {
+    class PerishRescueDefaultsAutoConfiguration <<novo>> {
+      + stepwiseDepreciationPolicy(…) : PricingPolicy
+      + deadlineForecastHorizon(…) : ForecastHorizon
+    }
+  }
+
+  package services {
+    class DemandForecastService <<alterado>> {
+      - forecastHorizon : ForecastHorizon {novo}
+    }
+    class AiRecommendationService <<alterado>> {
+      - forecastHorizon : ForecastHorizon {novo}
+    }
+  }
+}
+
+package "FoodRescue (instância)" as INST {
+  class FoodItemPricingPolicy <<novo>>
+  class FoodRescueRulesConfiguration <<novo>> {
+    + dailyQuotaPerCpf() : RescueRule
+    + pickupWithinBusinessHours() : RescueRule
+  }
+}
+
+' hot spot 2
+PriceCalculator "0..*" --> "-pricingPolicy\n1" PricingPolicy
+PricingPolicy <|.. StepwiseDepreciationPolicy
+PricingPolicy <|.. FoodItemPricingPolicy
+' hot spot 3
+RescueRule <|.. QuotaPerBeneficiaryRule
+RescueRule <|.. PickupWindowRule
+RescueRule <|.. MinimumLotRule
+FoodRescueRulesConfiguration ..> QuotaPerBeneficiaryRule : <<instantiate>>
+FoodRescueRulesConfiguration ..> PickupWindowRule : <<instantiate>>
+' hot spot 4
+ForecastHorizon <|.. DeadlineForecastHorizon
+ForecastHorizon ..> ForecastWindow : <<instantiate>>
+DemandForecastStrategy <|.. HistoricalAverageForecastStrategy
+DemandForecastStrategy <|.. GeminiDemandForecastStrategy
+DemandForecastStrategy ..> ForecastContext : <<use>>
+' padroes
+PerishRescueDefaultsAutoConfiguration ..> StepwiseDepreciationPolicy : <<instantiate>>
+PerishRescueDefaultsAutoConfiguration ..> DeadlineForecastHorizon : <<instantiate>>
+' eventos
+DomainEventPublisher ..> OfferStatusChangedEvent : <<use>>
+DomainEventPublisher ..> ReservationStatusChangedEvent : <<use>>
+DomainEventPublisher ..> ResourceStockDepletedEvent : <<use>>
+
+note right of ForecastContext
+  O fechamento global fixo
+  (app.forecast.closing-time = 22:00)
+  dá lugar à janela de cada recurso
+  (até o fechamento de cada Offerer).
+end note
+
+note right of PerishRescueDefaultsAutoConfiguration
+  Padrão só é criado se a instância
+  não declarar o próprio bean
+  (@ConditionalOnMissingBean).
+end note
+
+@enduml

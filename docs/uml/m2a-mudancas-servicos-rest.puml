@@ -1,0 +1,99 @@
+@startuml m2a-mudancas-servicos-rest
+' =============================================================================
+'  M2a - Mudancas em servicos, REST, hot spot 1 e inicializacao:
+'        versao 1 -> framework PerishRescue + instancia FoodRescue.
+'  Notacao: UML 2.5 + estereotipos de mudanca (ver style-mudancas.iuml)
+' =============================================================================
+!include style-mudancas.iuml
+left to right direction
+
+title M2a · Mudanças em serviços, REST e inicialização — versão 1 → framework
+
+package "PerishRescue (framework)" as FW {
+
+  package "perishrescue-business · services" as SVC {
+    class "ResourceService\n{antes: ProductService}" as ResourceService <<renomeado>>
+    class "OffererService\n{antes: EstablishmentService}" as OffererService <<renomeado>>
+    class "BeneficiaryService\n{antes: ConsumerService}" as BeneficiaryService <<renomeado>>
+    class OfferService <<alterado>> {
+      - priceCalculator : PriceCalculator {novo}
+      - eventPublisher : DomainEventPublisher
+      …
+    }
+    class ReservationService <<novo>> {
+      - rescueRules : RescueRule [0..*]
+      - priceCalculator : PriceCalculator
+      + reserve(offerId : Integer, beneficiaryId : Integer, quantity : Integer) : ReservationDTO
+      + confirmPickup(reservationId : Integer, offererId : Integer, pickupCode : String) : ReservationDTO
+      + cancel(reservationId : Integer, beneficiaryId : Integer) : ReservationDTO
+    }
+    class ExpirationMonitor <<novo>> {
+      + expireOverdue()
+    }
+    class RepricingScheduler <<novo>>
+  }
+
+  package "perishrescue-domain · mappers" as DOM {
+    interface ResourceTypeMapper<R, Q, D> <<interface>> <<novo>> {
+      + toNewEntity(request : Q) : R
+      + toDto(resource : R) : D
+    }
+  }
+
+  package "perishrescue-rest" as REST {
+    abstract class AbstractResourceController<R, Q, D> <<novo>> {
+      + create(request : Q, principal : AuthenticatedPrincipal) : D
+      + list(principal : AuthenticatedPrincipal) : D [0..*]
+      …
+    }
+    class "OffererController\n{antes: EstablishmentController}" as OffererController <<renomeado>>
+    class "BeneficiaryController\n{antes: ConsumerController}" as BeneficiaryController <<renomeado>>
+    class ReservationController <<novo>>
+    class "ProductController\n{substituída por: AbstractResourceController\n+ FoodItemController}" as ProductController <<removido>>
+    enum UserRole <<alterado>> {
+      OFFERER {antes: ESTABLISHMENT}
+      BENEFICIARY {antes: CONSUMER}
+    }
+    class "PerishRescueConfiguration\n(@EnablePerishRescue)" as PerishRescueConfiguration <<novo>>
+    class "FoodRescueApiApplication\n{substituída por: FoodRescueApplication}" as FoodRescueApiApplication <<removido>>
+  }
+}
+
+package "FoodRescue (instância)" as INST {
+  class FoodRescueApplication <<novo>> {
+    + {static} main(args : String [0..*])
+  }
+  abstract class "AbstractResourceController&#60;R → FoodItem, Q → RegisterFoodItemDTO, D → FoodItemDTO&#62;" as ARC_Food <<novo>>
+  interface "ResourceTypeMapper&#60;R → FoodItem, Q → RegisterFoodItemDTO, D → FoodItemDTO&#62;" as RTM_Food <<interface>> <<novo>>
+  class FoodItemController <<novo>>
+  class FoodItemMapper <<novo>>
+}
+
+AbstractResourceController "0..*" --> "-resourceService\n1" ResourceService
+AbstractResourceController ..> ResourceTypeMapper : <<use>>
+AbstractResourceController <.. ARC_Food : <<bind>>
+ResourceTypeMapper <.. RTM_Food : <<bind>>
+ARC_Food <|-- FoodItemController
+RTM_Food <|.. FoodItemMapper
+FoodItemController ..> FoodItemMapper : <<use>>
+ReservationController "0..*" --> "-reservationService\n1" ReservationService
+ExpirationMonitor "0..*" --> "-reservationService\n1" ReservationService
+ExpirationMonitor "0..*" --> "-offerService\n1" OfferService
+RepricingScheduler "0..*" --> "-offerService\n1" OfferService
+FoodRescueApplication ..> PerishRescueConfiguration : <<use>>
+
+note right of ReservationService
+  A reserva saiu de OfferService
+  (OfferOrder) e ganhou ciclo de vida
+  próprio: reserve() é Template Method
+  (regras → preço → unidades → evento).
+end note
+
+note right of FoodRescueApplication
+  @SpringBootApplication
+  @EnablePerishRescue
+  — a instância liga o framework
+  com uma anotação.
+end note
+
+@enduml

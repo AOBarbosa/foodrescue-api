@@ -1,0 +1,292 @@
+@startuml v2c-hot-spot-4-previsao-estrategias-eventos
+' =============================================================================
+'  V2c - Hot spot 4 (horizonte de previsao) e demais pontos de extensao por
+'        estrategia: previsao de demanda, risco, desconto, destino do
+'        excedente e eventos de dominio.
+'  Notacao: UML 2.5 - ver docs/uml/DIAGRAMA_CLASSES.md
+' =============================================================================
+!include style.iuml
+left to right direction
+
+title V2c · Hot spot 4 e estratégias — previsão, risco, recomendação e eventos
+
+package "PerishRescue (framework)" as FW {
+
+  package "perishrescue-domain" as DOMAIN {
+    abstract class PerishableResource {
+      + {abstract} criticalDeadline(now : LocalDateTime) : LocalDateTime
+    }
+  }
+
+  package "perishrescue-business" as BUSINESS {
+
+    package forecast {
+
+      interface ForecastHorizon <<interface>> {
+        + windowFor(resource : PerishableResource, now : LocalDateTime) : ForecastWindow
+      }
+
+      class DeadlineForecastHorizon {
+        - granularity : ChronoUnit {readOnly}
+        + windowFor(resource : PerishableResource, now : LocalDateTime) : ForecastWindow
+      }
+
+      class ForecastWindow <<dataType>> {
+        + from : LocalDateTime {readOnly}
+        + until : LocalDateTime {readOnly}
+        + granularity : ChronoUnit {readOnly}
+        + remaining() : Duration
+        + remainingUnits() : Integer
+        + isOver() : Boolean
+        + isSameDay() : Boolean
+        + isWithin(amount : Integer) : Boolean
+      }
+
+      interface DemandForecastStrategy <<interface>> {
+        + forecast(context : ForecastContext) : ForecastResult
+      }
+
+      class ForecastContext <<dataType>> {
+        + resourceName : String {readOnly}
+        + resourceCategory : String {readOnly}
+        + salesHistory : Sale [0..*] {readOnly, ordered}
+        + currentStock : Integer {readOnly}
+        + businessDescription : String {readOnly}
+        + now() : LocalDateTime
+      }
+
+      class ForecastResult <<dataType>> {
+        + predictedQuantity : Integer {readOnly}
+        + confidence : ForecastConfidence {readOnly}
+        + sampleSize : Integer {readOnly}
+        + source : String {readOnly}
+        + rationale : String [0..1] {readOnly}
+      }
+
+      class HistoricalAverageForecastStrategy {
+        + {static} SOURCE : String = "weekday-hourly-average" {readOnly}
+        + {static} DAILY_SOURCE : String = "daily-average" {readOnly}
+        + forecast(context : ForecastContext) : ForecastResult
+      }
+
+      class GeminiDemandForecastStrategy {
+        + forecast(context : ForecastContext) : ForecastResult
+      }
+    }
+
+    package ai {
+      class GeminiClient {
+        + isConfigured() : Boolean
+        + generateJson(prompt : String, responseSchema : Map<K → String, V → Object>) : JsonNode
+      }
+    }
+
+    package risk {
+
+      interface RiskCalculator <<interface>> {
+        + calculate(stockQuantity : Integer, predictedQuantity : Integer) : Percentage
+        + expectedSurplus(stockQuantity : Integer, predictedQuantity : Integer) : Integer
+      }
+
+      class SurplusRatioRiskCalculator {
+        + calculate(stockQuantity : Integer, predictedQuantity : Integer) : Percentage
+      }
+    }
+
+    package strategy {
+
+      interface DiscountRecommendationStrategy <<interface>> {
+        + suggest(context : DiscountContext) : Percentage
+      }
+
+      class DiscountContext <<dataType>> {
+        + riskPercentage : Percentage {readOnly}
+        + stockQuantity : Integer {readOnly}
+        + expectedSurplus : Integer {readOnly}
+        + daysUntilExpiration : Integer [0..1] {readOnly}
+      }
+
+      class RiskWeightedDiscountStrategy {
+        - riskFactor : Real {readOnly}
+        - urgencyBonus : Real {readOnly}
+        - urgentRemaining : Integer {readOnly}
+        - maxDiscount : Real {readOnly}
+        + suggest(context : DiscountContext) : Percentage
+      }
+
+      interface SurplusDestinationStrategy <<interface>> {
+        + decide(context : SurplusContext) : SurplusDecision
+      }
+
+      class SurplusContext <<dataType>> {
+        + riskPercentage : Percentage {readOnly}
+        + stockQuantity : Integer {readOnly}
+        + expectedSurplus : Integer {readOnly}
+        + currentDiscount : Percentage {readOnly}
+        + previousType : RecommendationType [0..1] {readOnly}
+      }
+
+      class SurplusDecision <<dataType>> {
+        + action : SurplusAction {readOnly}
+        + percentage : Percentage [0..1] {readOnly}
+        + {static} additionalDiscount(percentage : Percentage) : SurplusDecision
+        + {static} prioritize() : SurplusDecision
+        + {static} donate() : SurplusDecision
+      }
+
+      enum SurplusAction <<enumeration>> {
+        ADDITIONAL_DISCOUNT
+        PRIORITIZE
+        DONATE
+      }
+
+      class DiscountThenPriorityStrategy {
+        - step : Real {readOnly}
+        - maxDiscount : Real {readOnly}
+        - donateWhenExhausted : Boolean {readOnly}
+        + decide(context : SurplusContext) : SurplusDecision
+      }
+    }
+
+    package event {
+
+      interface DomainEventPublisher <<interface>> {
+        + publish(event : Object)
+      }
+
+      class InProcessDomainEventPublisher {
+        + publish(event : Object)
+      }
+
+      class OfferStatusChangedEvent <<dataType>> {
+        + offerId : Integer {readOnly}
+        + resourceId : Integer {readOnly}
+        + from : OfferStatus {readOnly}
+        + to : OfferStatus {readOnly}
+      }
+
+      class ReservationStatusChangedEvent <<dataType>> {
+        + reservationId : Integer {readOnly}
+        + offerId : Integer {readOnly}
+        + beneficiaryId : Integer {readOnly}
+        + from : ReservationStatus {readOnly}
+        + to : ReservationStatus {readOnly}
+      }
+
+      class ResourceStockDepletedEvent <<dataType>> {
+        + resourceId : Integer {readOnly}
+        + offererId : Integer {readOnly}
+      }
+
+      class DiscountRecommendationRespondedEvent <<dataType>> {
+        + recommendationId : Integer {readOnly}
+        + resourceId : Integer {readOnly}
+        + offererId : Integer {readOnly}
+        + status : RecommendationStatus {readOnly}
+        + appliedPercentage : Real {readOnly}
+        + recommendationType : RecommendationType {readOnly}
+        + respondedAt : LocalDateTime {readOnly}
+      }
+
+      class StockDepletedListener {
+        + onResourceStockDepleted(event : ResourceStockDepletedEvent)
+      }
+
+      class DiscountAcceptedListener {
+        + onDiscountRecommendationResponded(event : DiscountRecommendationRespondedEvent)
+      }
+    }
+
+    package autoconfigure {
+      class PerishRescueDefaultsAutoConfiguration {
+        + deadlineForecastHorizon(granularity : ChronoUnit) : ForecastHorizon
+      }
+    }
+
+    package services {
+      class DemandForecastService
+      class WasteRiskService
+      class AiRecommendationService {
+        - eventPublisher : DomainEventPublisher {readOnly}
+      }
+      class ResourceService {
+        - eventPublisher : DomainEventPublisher {readOnly}
+      }
+      class OfferService {
+        - eventPublisher : DomainEventPublisher {readOnly}
+      }
+      class ReservationService {
+        - eventPublisher : DomainEventPublisher {readOnly}
+      }
+    }
+  }
+}
+
+' ====================================================== HOT SPOT 4: horizonte
+ForecastHorizon <|.. DeadlineForecastHorizon
+ForecastHorizon ..> ForecastWindow : <<instantiate>>
+DeadlineForecastHorizon ..> PerishableResource : <<use>>
+PerishRescueDefaultsAutoConfiguration ..> DeadlineForecastHorizon : <<instantiate>>
+DemandForecastService "0..*" --> "-forecastHorizon\n1" ForecastHorizon
+AiRecommendationService "0..*" --> "-forecastHorizon\n1" ForecastHorizon
+
+' ================================================== estrategia de previsao
+DemandForecastStrategy <|.. HistoricalAverageForecastStrategy
+DemandForecastStrategy <|.. GeminiDemandForecastStrategy
+DemandForecastStrategy ..> ForecastContext : <<use>>
+DemandForecastStrategy ..> ForecastResult : <<instantiate>>
+ForecastContext "0..*" --> "+window\n1" ForecastWindow
+GeminiDemandForecastStrategy "0..1" --> "-fallback\n1" HistoricalAverageForecastStrategy
+GeminiDemandForecastStrategy "0..*" --> "-geminiClient\n1" GeminiClient
+DemandForecastService "0..*" --> "-forecastStrategy\n1" DemandForecastStrategy
+
+' ========================================================== calculo de risco
+RiskCalculator <|.. SurplusRatioRiskCalculator
+WasteRiskService "0..*" --> "-riskCalculator\n1" RiskCalculator
+
+' ========================================== estrategias de recomendacao (IA)
+DiscountRecommendationStrategy <|.. RiskWeightedDiscountStrategy
+DiscountRecommendationStrategy ..> DiscountContext : <<use>>
+DiscountContext "0..*" --> "+window\n1" ForecastWindow
+SurplusDestinationStrategy <|.. DiscountThenPriorityStrategy
+SurplusDestinationStrategy ..> SurplusContext : <<use>>
+SurplusDestinationStrategy ..> SurplusDecision : <<instantiate>>
+SurplusContext "0..*" --> "+window\n1" ForecastWindow
+AiRecommendationService "0..*" --> "-discountStrategy\n1" DiscountRecommendationStrategy
+AiRecommendationService "0..*" --> "-surplusStrategy\n1" SurplusDestinationStrategy
+
+' ====================================================== eventos de dominio
+DomainEventPublisher <|.. InProcessDomainEventPublisher
+ResourceService ..> ResourceStockDepletedEvent : <<instantiate>>
+OfferService ..> OfferStatusChangedEvent : <<instantiate>>
+ReservationService ..> ReservationStatusChangedEvent : <<instantiate>>
+AiRecommendationService ..> DiscountRecommendationRespondedEvent : <<instantiate>>
+StockDepletedListener ..> ResourceStockDepletedEvent : <<use>>
+DiscountAcceptedListener ..> DiscountRecommendationRespondedEvent : <<use>>
+StockDepletedListener "0..*" --> "-offerService\n1" OfferService
+DiscountAcceptedListener "0..*" --> "-offerService\n1" OfferService
+
+' ==================================================================== notas
+note left of ForecastHorizon
+  Hot spot 4 — define a janela de previsão de
+  cada recurso. Padrão: DeadlineForecastHorizon
+  (de agora até criticalDeadline do recurso,
+  na granularidade perishrescue.forecast.granularity).
+  FoodRescue usa o padrão.
+end note
+
+note right of GeminiDemandForecastStrategy
+  Implementação primária (@Primary). Calcula antes
+  a média histórica (fallback) como linha de base e
+  a devolve quando a IA não está configurada, a
+  janela já terminou ou a chamada ao Gemini falha.
+end note
+
+note right of DomainEventPublisher
+  Toda transição de estado publica um evento;
+  instâncias estendem o comportamento
+  adicionando ouvintes (listeners),
+  sem alterar o fluxo do kernel.
+end note
+
+@enduml
