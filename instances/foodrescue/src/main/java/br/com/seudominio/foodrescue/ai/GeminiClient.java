@@ -1,12 +1,8 @@
-package br.com.seudominio.perishrescue.business.ai;
+package br.com.seudominio.foodrescue.ai;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.stereotype.Component;
 
 import java.io.IOException;
 import java.net.URI;
@@ -20,15 +16,14 @@ import java.util.Map;
 /**
  * Thin client for the Gemini {@code generateContent} endpoint, returning the
  * model's answer as a JSON document that follows a given response schema.
- * Reusable by every AI-backed use case (UC05, UC07, UC10).
+ * Used by FoodRescue's AI-backed demand forecast.
  *
- * <p>Configured through {@code app.ai.gemini.*}; the API key comes from the
+ * <p>Configured through {@code foodrescue.gemini.*}; the API key comes from the
  * {@code GEMINI_API_KEY} environment variable and is never committed.</p>
  *
  * @author Andre Barbosa
  * @since 1.0.0
  */
-@Component
 public class GeminiClient {
 
     private final HttpClient httpClient;
@@ -46,12 +41,7 @@ public class GeminiClient {
      * @param baseUrl        the Gemini API base URL
      * @param timeoutSeconds the maximum time to wait for an answer
      */
-    @Autowired
-    public GeminiClient(
-            @Value("${app.ai.gemini.api-key:}") String apiKey,
-            @Value("${app.ai.gemini.model:gemini-3.8-flash}") String model,
-            @Value("${app.ai.gemini.base-url:https://generativelanguage.googleapis.com/v1beta}") String baseUrl,
-            @Value("${app.ai.gemini.timeout-seconds:15}") long timeoutSeconds) {
+    public GeminiClient(String apiKey, String model, String baseUrl, long timeoutSeconds) {
         this(HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build(),
                 apiKey, model, baseUrl, Duration.ofSeconds(timeoutSeconds));
     }

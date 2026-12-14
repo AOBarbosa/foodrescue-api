@@ -1,4 +1,4 @@
-package br.com.seudominio.perishrescue.business.ai;
+package br.com.seudominio.foodrescue.ai;
 
 /**
  * Raised when a call to the Gemini API fails or returns an unusable answer.

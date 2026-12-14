@@ -1,5 +1,6 @@
 package br.com.seudominio.perishrescue.business.services;
 
+import br.com.seudominio.perishrescue.business.autoconfigure.PerishRescueProperties;
 import br.com.seudominio.perishrescue.business.pricing.PriceCalculator;
 import br.com.seudominio.perishrescue.business.pricing.PricingPolicy;
 import br.com.seudominio.perishrescue.business.rescue.RescueRule;
@@ -79,7 +80,7 @@ class ReservationServiceTest {
                 reservationRepository, new ReservationMapper(), beanValidator, messageUtils, offerService,
                 offerRepository, resourceService, beneficiaryRepository, saleRepository,
                 new ReservationBusinessValidator(beanValidator), rules,
-                (beneficiaryId, from, to) -> 0, priceCalculator, timeProvider, eventPublisher, 120);
+                (beneficiaryId, from, to) -> 0, priceCalculator, timeProvider, eventPublisher, new PerishRescueProperties());
     }
 
     @BeforeEach

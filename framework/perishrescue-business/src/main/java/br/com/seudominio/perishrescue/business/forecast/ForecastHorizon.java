@@ -11,10 +11,8 @@ import java.time.LocalDateTime;
  * monitoring flow is fixed (sales history &rarr; demand forecast &rarr; waste
  * risk &rarr; recommendation &rarr; indicators); what varies per instance is
  * the horizon: until closing today (food), until the batch expires
- * (medicines), until the flower wilts (flowers). The framework's default,
- * {@link DeadlineForecastHorizon}, forecasts until the resource's
- * {@code criticalDeadline} in a configurable unit; an instance replaces it
- * by declaring its own {@code ForecastHorizon} bean.</p>
+ * (medicines), until the flower wilts (flowers). The framework ships
+ * no default: every instance declares its own {@code ForecastHorizon} bean.</p>
  *
  * <p>Instances also tune the rest of the hot spot through the
  * {@link DemandForecastStrategy} (how to forecast) and the

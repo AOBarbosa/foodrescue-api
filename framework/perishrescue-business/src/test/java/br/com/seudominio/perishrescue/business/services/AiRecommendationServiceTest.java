@@ -9,10 +9,12 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import br.com.seudominio.perishrescue.business.autoconfigure.PerishRescueProperties;
 import br.com.seudominio.perishrescue.business.event.DiscountRecommendationRespondedEvent;
 import br.com.seudominio.perishrescue.business.event.DomainEventPublisher;
-import br.com.seudominio.perishrescue.business.strategy.DiscountThenPriorityStrategy;
-import br.com.seudominio.perishrescue.business.strategy.RiskWeightedDiscountStrategy;
+import br.com.seudominio.perishrescue.business.strategy.DiscountContext;
+import br.com.seudominio.perishrescue.business.strategy.DiscountRecommendationStrategy;
+import br.com.seudominio.perishrescue.business.strategy.SurplusDecision;
 import br.com.seudominio.perishrescue.core.money.Money;
 import br.com.seudominio.perishrescue.core.percentage.Percentage;
 import br.com.seudominio.perishrescue.core.time.TimeProvider;
@@ -53,6 +55,13 @@ class AiRecommendationServiceTest {
     private WasteRiskService wasteRiskService;
     private DomainEventPublisher eventPublisher;
     private AiRecommendationService service;
+    private DiscountContext lastDiscountContext;
+
+    /** The suggestion is the instance.s hot spot: this stub suggests 60% of the risk. */
+    private final DiscountRecommendationStrategy discountStrategy = context -> {
+        lastDiscountContext = context;
+        return Percentage.of(context.riskPercentage().value().multiply(BigDecimal.valueOf(0.6)));
+    };
     private Offerer offerer;
     private PerishableResource resource;
 
@@ -77,8 +86,8 @@ class AiRecommendationServiceTest {
         service = new AiRecommendationService(
                 recommendationRepository, new AiRecommendationMapper(), mock(Validator.class),
                 mock(MessageUtils.class), resourceService, wasteRiskService,
-                new RiskWeightedDiscountStrategy(0.6, 15, 4, 60), eventPublisher, timeProvider, (resource, at) -> new br.com.seudominio.perishrescue.business.forecast.ForecastWindow(at, at.toLocalDate().atTime(22, 0), java.time.temporal.ChronoUnit.HOURS), 24,
-                new DiscountThenPriorityStrategy(10, 60), 3, 60);
+                discountStrategy, eventPublisher, timeProvider, (resource, at) -> new br.com.seudominio.perishrescue.business.forecast.ForecastWindow(at, at.toLocalDate().atTime(22, 0), java.time.temporal.ChronoUnit.HOURS),
+                context -> SurplusDecision.prioritize(), new PerishRescueProperties());
 
         offerer = new Offerer();
         offerer.setId(1L);
@@ -131,13 +140,16 @@ class AiRecommendationServiceTest {
     }
 
     @Test
-    void recommendDiscountRaisesTheSuggestionWhenTheResourceExpiresTomorrow() {
+    void recommendDiscountTellsTheStrategyHowManyDaysAreLeftUntilExpiration() {
         resource.setExpirationDate(LocalDate.of(2026, 9, 15));
         when(wasteRiskService.assess(10L, 1L)).thenReturn(risk(true, 80, 16));
         when(recommendationRepository.findFirstByResourceIdAndStatusAndActiveTrueOrderByCreationDateDesc(
                 10L, RecommendationStatus.PENDING)).thenReturn(Optional.empty());
 
-        assertThat(service.recommendDiscount(10L, 1L).suggestedPercentage()).isEqualByComparingTo("60.00");
+        service.recommendDiscount(10L, 1L);
+
+        assertThat(lastDiscountContext.daysUntilExpiration()).isEqualTo(1L);
+        assertThat(lastDiscountContext.expectedSurplus()).isEqualTo(16);
     }
 
     @Test

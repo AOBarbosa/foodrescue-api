@@ -1,5 +1,6 @@
 package br.com.seudominio.perishrescue.business.services;
 
+import br.com.seudominio.perishrescue.business.autoconfigure.PerishRescueProperties;
 import br.com.seudominio.perishrescue.business.forecast.DemandForecastStrategy;
 import br.com.seudominio.perishrescue.business.forecast.ForecastContext;
 import br.com.seudominio.perishrescue.business.forecast.ForecastEligibilityChecker;
@@ -19,7 +20,6 @@ import br.com.seudominio.perishrescue.persistence.repositories.DemandForecastRep
 import br.com.seudominio.perishrescue.persistence.repositories.ResourceRepository;
 import br.com.seudominio.perishrescue.persistence.repositories.SaleRepository;
 import jakarta.validation.Validator;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -67,8 +67,8 @@ public class DemandForecastService extends GenericService<DemandForecast, Demand
      * @param eligibilityChecker  the minimum-history rule
      * @param timeProvider        the current date and time provider
      * @param forecastHorizon     the instance's forecast horizon (hot spot 4)
-     * @param businessDescription how the instance describes its business to an AI model
-     * @param lookbackWeeks       how many weeks of sales history are considered
+     * @param properties          the kernel's settings: business description and history length
+     *                            ({@code perishrescue.forecast.business-description}, {@code .lookback-weeks})
      */
     public DemandForecastService(
             DemandForecastRepository repository,
@@ -81,9 +81,7 @@ public class DemandForecastService extends GenericService<DemandForecast, Demand
             ForecastEligibilityChecker eligibilityChecker,
             TimeProvider timeProvider,
             ForecastHorizon forecastHorizon,
-            @Value("${perishrescue.forecast.business-description:um estabelecimento que vende itens perecíveis}")
-            String businessDescription,
-            @Value("${app.forecast.lookback-weeks:4}") int lookbackWeeks) {
+            PerishRescueProperties properties) {
         super(repository, mapper, validator, messageUtils);
         this.forecastRepository = repository;
         this.forecastMapper = mapper;
@@ -93,8 +91,8 @@ public class DemandForecastService extends GenericService<DemandForecast, Demand
         this.eligibilityChecker = eligibilityChecker;
         this.timeProvider = timeProvider;
         this.forecastHorizon = forecastHorizon;
-        this.businessDescription = businessDescription;
-        this.lookbackWeeks = lookbackWeeks;
+        this.businessDescription = properties.getForecast().getBusinessDescription();
+        this.lookbackWeeks = properties.getForecast().getLookbackWeeks();
     }
 
     /**

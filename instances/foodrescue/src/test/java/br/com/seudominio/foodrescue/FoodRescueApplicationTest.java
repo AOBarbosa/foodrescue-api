@@ -1,13 +1,23 @@
 package br.com.seudominio.foodrescue;
 
+import br.com.seudominio.foodrescue.forecast.FoodItemForecastHorizon;
+import br.com.seudominio.foodrescue.forecast.GeminiDemandForecastStrategy;
 import br.com.seudominio.foodrescue.pricing.FoodItemPricingPolicy;
+import br.com.seudominio.foodrescue.rescue.PickupWindowRule;
+import br.com.seudominio.foodrescue.rescue.QuotaPerBeneficiaryRule;
 import br.com.seudominio.foodrescue.rest.FoodItemController;
+import br.com.seudominio.foodrescue.risk.SurplusRatioRiskCalculator;
+import br.com.seudominio.foodrescue.strategy.DiscountThenPriorityStrategy;
+import br.com.seudominio.foodrescue.strategy.RiskWeightedDiscountStrategy;
+import br.com.seudominio.perishrescue.business.forecast.DemandForecastStrategy;
+import br.com.seudominio.perishrescue.business.forecast.ForecastHorizon;
 import br.com.seudominio.perishrescue.business.pricing.PricingPolicy;
-import br.com.seudominio.perishrescue.business.rescue.PickupWindowRule;
-import br.com.seudominio.perishrescue.business.rescue.QuotaPerBeneficiaryRule;
 import br.com.seudominio.perishrescue.business.rescue.RescueRule;
-import br.com.seudominio.perishrescue.business.services.ReservationService;
+import br.com.seudominio.perishrescue.business.risk.RiskCalculator;
 import br.com.seudominio.perishrescue.business.services.OfferService;
+import br.com.seudominio.perishrescue.business.services.ReservationService;
+import br.com.seudominio.perishrescue.business.strategy.DiscountRecommendationStrategy;
+import br.com.seudominio.perishrescue.business.strategy.SurplusDestinationStrategy;
 import br.com.seudominio.perishrescue.persistence.repositories.OfferRepository;
 import br.com.seudominio.perishrescue.rest.controller.OfferController;
 import br.com.seudominio.perishrescue.rest.security.JwtTokenProvider;
@@ -61,10 +71,15 @@ class FoodRescueApplicationTest {
     }
 
     @Test
-    void theInstanceHotSpotsReplaceTheFrameworkDefaults() {
+    void theInstanceImplementsEveryHotSpot() {
         assertThat(context.getBean(PricingPolicy.class)).isInstanceOf(FoodItemPricingPolicy.class);
-        assertThat(context.getBean(br.com.seudominio.perishrescue.business.forecast.ForecastHorizon.class))
-                .isInstanceOf(br.com.seudominio.foodrescue.forecast.FoodItemForecastHorizon.class);
+        assertThat(context.getBean(ForecastHorizon.class)).isInstanceOf(FoodItemForecastHorizon.class);
+        assertThat(context.getBean(DemandForecastStrategy.class)).isInstanceOf(GeminiDemandForecastStrategy.class);
+        assertThat(context.getBean(RiskCalculator.class)).isInstanceOf(SurplusRatioRiskCalculator.class);
+        assertThat(context.getBean(DiscountRecommendationStrategy.class))
+                .isInstanceOf(RiskWeightedDiscountStrategy.class);
+        assertThat(context.getBean(SurplusDestinationStrategy.class))
+                .isInstanceOf(DiscountThenPriorityStrategy.class);
         assertThat(context.getBeansOfType(RescueRule.class).values())
                 .hasSize(2)
                 .hasAtLeastOneElementOfType(QuotaPerBeneficiaryRule.class)

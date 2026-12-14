@@ -1,5 +1,6 @@
 package br.com.seudominio.perishrescue.business.services;
 
+import br.com.seudominio.perishrescue.business.autoconfigure.PerishRescueProperties;
 import br.com.seudominio.perishrescue.business.risk.RiskCalculator;
 import br.com.seudominio.perishrescue.core.percentage.Percentage;
 import br.com.seudominio.perishrescue.domain.dtos.WasteRiskDTO;
@@ -10,7 +11,6 @@ import br.com.seudominio.perishrescue.domain.mappers.DemandForecastMapper;
 import br.com.seudominio.perishrescue.persistence.repositories.DemandForecastRepository;
 import br.com.seudominio.perishrescue.persistence.repositories.ResourceRepository;
 
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -23,7 +23,7 @@ import java.util.List;
  * with the resource's current stock — it never recalculates the forecast, nor
  * decides on a discount (that is UC07). The formula itself lives in a
  * {@link RiskCalculator}, and the flagging threshold is read from
- * {@code app.waste-risk.threshold}, so neither can change this class.</p>
+ * {@code perishrescue.waste-risk.threshold}, so neither can change this class.</p>
  *
  * <p>The assessment is derived on read from the resource's <em>current</em>
  * stock, so every sale (UC04) or inventory update (UC03) is automatically
@@ -50,19 +50,19 @@ public class WasteRiskService {
      * @param forecastRepository the demand forecast repository
      * @param forecastMapper     the demand forecast mapper
      * @param riskCalculator     the waste risk formula
-     * @param threshold          the risk percentage above which a resource is flagged
+     * @param properties         the kernel's settings: risk threshold ({@code perishrescue.waste-risk.threshold})
      */
     public WasteRiskService(
             ResourceRepository resourceRepository,
             DemandForecastRepository forecastRepository,
             DemandForecastMapper forecastMapper,
             RiskCalculator riskCalculator,
-            @Value("${app.waste-risk.threshold:70}") double threshold) {
+            PerishRescueProperties properties) {
         this.resourceRepository = resourceRepository;
         this.forecastRepository = forecastRepository;
         this.forecastMapper = forecastMapper;
         this.riskCalculator = riskCalculator;
-        this.threshold = Percentage.of(threshold);
+        this.threshold = Percentage.of(properties.getWasteRisk().getThreshold());
     }
 
     /**

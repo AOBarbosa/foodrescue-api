@@ -1,5 +1,6 @@
 package br.com.seudominio.perishrescue.business.validation.validators;
 
+import br.com.seudominio.perishrescue.business.autoconfigure.PerishRescueProperties;
 import br.com.seudominio.perishrescue.business.validation.BusinessValidator;
 import br.com.seudominio.perishrescue.core.validation.AbstractValidator;
 import br.com.seudominio.perishrescue.core.validation.BusinessOperation;
@@ -10,7 +11,6 @@ import br.com.seudominio.perishrescue.persistence.repositories.OffererRepository
 import jakarta.validation.Validator;
 
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
@@ -49,18 +49,32 @@ public class OffererBusinessValidator extends AbstractValidator<Offerer>
     }
 
     /**
-     * Constructor for {@code OffererBusinessValidator} with dependency injection.
+     * Constructor used by Spring: the accepted categories come from
+     * {@code perishrescue.offerer.categories}.
      *
      * @param validator         the bean validator
      * @param offererRepository the offerer repository
-     * @param allowedCategories the categories the instance accepts
-     *                          ({@code perishrescue.offerer.categories}); empty accepts any
+     * @param properties        the kernel's settings
      */
     @Autowired
     public OffererBusinessValidator(
             Validator validator,
             OffererRepository offererRepository,
-            @Value("${perishrescue.offerer.categories:}") List<String> allowedCategories) {
+            PerishRescueProperties properties) {
+        this(validator, offererRepository, properties.getOfferer().getCategories());
+    }
+
+    /**
+     * Constructor.
+     *
+     * @param validator         the bean validator
+     * @param offererRepository the offerer repository
+     * @param allowedCategories the categories the instance accepts; empty accepts any
+     */
+    public OffererBusinessValidator(
+            Validator validator,
+            OffererRepository offererRepository,
+            List<String> allowedCategories) {
         this.validator = validator;
         this.offererRepository = offererRepository;
         this.allowedCategories = allowedCategories == null ? Set.of() : allowedCategories.stream()

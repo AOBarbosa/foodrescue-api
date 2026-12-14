@@ -1,15 +1,14 @@
-package br.com.seudominio.perishrescue.business.strategy;
+package br.com.seudominio.foodrescue.strategy;
 
+import br.com.seudominio.perishrescue.business.strategy.DiscountContext;
+import br.com.seudominio.perishrescue.business.strategy.DiscountRecommendationStrategy;
 import br.com.seudominio.perishrescue.core.percentage.Percentage;
-
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 
 /**
- * Initial {@link DiscountRecommendationStrategy}: the suggestion is a fraction
+ * FoodRescue's {@link DiscountRecommendationStrategy}: the suggestion is a fraction
  * of the waste risk, raised by a fixed bonus when time is running out, and
  * capped by a configured maximum.
  *
@@ -26,7 +25,6 @@ import java.math.RoundingMode;
  * @author Hugo Jose
  * @since 1.0.0
  */
-@Component
 public class RiskWeightedDiscountStrategy implements DiscountRecommendationStrategy {
 
     private static final int SCALE = 2;
@@ -46,10 +44,10 @@ public class RiskWeightedDiscountStrategy implements DiscountRecommendationStrat
      * @param maxDiscount  ceiling for any suggestion, so the formula can never give the resource away
      */
     public RiskWeightedDiscountStrategy(
-            @Value("${app.discount.risk-factor:0.6}") double riskFactor,
-            @Value("${app.discount.urgency-bonus:15}") double urgencyBonus,
-            @Value("${app.discount.urgent-remaining:${app.discount.urgent-hours:4}}") long urgentRemaining,
-            @Value("${app.discount.max-percentage:60}") double maxDiscount) {
+            double riskFactor,
+            double urgencyBonus,
+            long urgentRemaining,
+            double maxDiscount) {
         this.riskFactor = BigDecimal.valueOf(riskFactor);
         this.urgencyBonus = BigDecimal.valueOf(urgencyBonus);
         this.urgentRemaining = urgentRemaining;

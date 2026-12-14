@@ -8,8 +8,10 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import br.com.seudominio.perishrescue.business.autoconfigure.PerishRescueProperties;
+import br.com.seudominio.perishrescue.business.forecast.DemandForecastStrategy;
 import br.com.seudominio.perishrescue.business.forecast.ForecastEligibilityChecker;
-import br.com.seudominio.perishrescue.business.forecast.HistoricalAverageForecastStrategy;
+import br.com.seudominio.perishrescue.business.forecast.ForecastResult;
 import br.com.seudominio.perishrescue.core.money.Money;
 import br.com.seudominio.perishrescue.core.time.TimeProvider;
 import br.com.seudominio.perishrescue.core.utils.MessageUtils;
@@ -39,8 +41,19 @@ import java.util.Optional;
 
 class DemandForecastServiceTest {
 
+    private static PerishRescueProperties foodProperties() {
+        PerishRescueProperties properties = new PerishRescueProperties();
+        properties.getForecast().setBusinessDescription("um pequeno estabelecimento de alimentos");
+        return properties;
+    }
+
     private static final LocalDateTime NOW = LocalDateTime.of(2026, 9, 14, 15, 0);
     private static final LocalDateTime START_OF_TODAY = LocalDateTime.of(2026, 9, 14, 0, 0);
+
+    /** The algorithm is the instance.s hot spot: the kernel only records what it answers. */
+    private static final String STUB_SOURCE = "stub-strategy";
+    private static final DemandForecastStrategy STUB_STRATEGY = context -> new ForecastResult(
+            6, ForecastConfidence.HIGH, context.salesHistory().size(), STUB_SOURCE, "stub");
 
     private DemandForecastRepository forecastRepository;
     private ResourceRepository resourceRepository;
@@ -63,8 +76,8 @@ class DemandForecastServiceTest {
 
         service = new DemandForecastService(
                 forecastRepository, new DemandForecastMapper(), mock(Validator.class), mock(MessageUtils.class),
-                resourceRepository, saleRepository, new HistoricalAverageForecastStrategy(),
-                new ForecastEligibilityChecker(5), timeProvider, (resource, at) -> new br.com.seudominio.perishrescue.business.forecast.ForecastWindow(at, at.toLocalDate().atTime(22, 0), java.time.temporal.ChronoUnit.HOURS), "um pequeno estabelecimento de alimentos", 4);
+                resourceRepository, saleRepository, STUB_STRATEGY,
+                new ForecastEligibilityChecker(5), timeProvider, (resource, at) -> new br.com.seudominio.perishrescue.business.forecast.ForecastWindow(at, at.toLocalDate().atTime(22, 0), java.time.temporal.ChronoUnit.HOURS), foodProperties());
 
         Offerer offerer = new Offerer();
         offerer.setId(1L);
@@ -107,7 +120,7 @@ class DemandForecastServiceTest {
         assertThat(response.stockQuantity()).isEqualTo(20);
         assertThat(response.confidence()).isEqualTo(ForecastConfidence.HIGH);
         assertThat(response.sampleSize()).isEqualTo(8);
-        assertThat(response.source()).isEqualTo(HistoricalAverageForecastStrategy.SOURCE);
+        assertThat(response.source()).isEqualTo(STUB_SOURCE);
         assertThat(response.calculatedAt()).isEqualTo(NOW);
         assertThat(response.forecastUntil()).isEqualTo(LocalDateTime.of(2026, 9, 14, 22, 0));
         verify(forecastRepository).save(any(DemandForecast.class));

@@ -1,14 +1,13 @@
-package br.com.seudominio.perishrescue.business.risk;
+package br.com.seudominio.foodrescue.risk;
 
+import br.com.seudominio.perishrescue.business.risk.RiskCalculator;
 import br.com.seudominio.perishrescue.core.percentage.Percentage;
-
-import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 
 /**
- * Initial {@link RiskCalculator}: the risk is the share of the current stock
+ * FoodRescue's {@link RiskCalculator}: the risk is the share of the current stock
  * that the forecast does not absorb, i.e.
  * {@code (stock - predictedDemand) / stock * 100}.
  *
@@ -19,7 +18,6 @@ import java.math.RoundingMode;
  * @author Clovis Medeiros
  * @since 1.0.0
  */
-@Component
 public class SurplusRatioRiskCalculator implements RiskCalculator {
 
     private static final BigDecimal HUNDRED = BigDecimal.valueOf(100);

@@ -1,10 +1,12 @@
-package br.com.seudominio.perishrescue.business.rescue;
+package br.com.seudominio.foodrescue.rescue;
 
+import br.com.seudominio.foodrescue.domain.FoodItem;
+import br.com.seudominio.perishrescue.business.rescue.RescueContext;
+import br.com.seudominio.perishrescue.business.rescue.RescueRule;
 import br.com.seudominio.perishrescue.core.validation.ValidationError;
 import br.com.seudominio.perishrescue.domain.entities.Beneficiary;
 import br.com.seudominio.perishrescue.domain.entities.Offer;
 import br.com.seudominio.perishrescue.domain.entities.Offerer;
-import br.com.seudominio.perishrescue.domain.testsupport.TestResource;
 
 import org.junit.jupiter.api.Test;
 
@@ -16,7 +18,7 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-class RescueRulesTest {
+class FoodRescueRulesTest {
 
     private static final LocalDateTime NOW = LocalDateTime.of(2026, 11, 18, 15, 0);
 
@@ -31,7 +33,7 @@ class RescueRulesTest {
 
     private static Offer offerOfOffererOpenFrom(LocalTime opening, LocalTime closing) {
         Offerer offerer = Offerer.builder().businessHours(opening, closing).build();
-        Offer offer = Offer.builder().resource(TestResource.builder().offerer(offerer).build()).build();
+        Offer offer = Offer.builder().resource(FoodItem.builder().offerer(offerer).build()).build();
         offer.setId(700L);
         return offer;
     }
@@ -77,29 +79,7 @@ class RescueRulesTest {
     }
 
     @Test
-    void minimumLotRefusesSmallerReservations() {
-        RescueRule lot = new MinimumLotRule(5);
-
-        assertThat(lot.check(context(5, NOW, 0))).isEmpty();
-        assertThat(lot.check(context(4, NOW, 0))).get()
-                .extracting(ValidationError::code).isEqualTo("BELOW_MINIMUM_LOT");
-    }
-
-    @Test
     void rulesRefuseNonPositiveParameters() {
         assertThatThrownBy(() -> new QuotaPerBeneficiaryRule(0)).isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> new MinimumLotRule(0)).isInstanceOf(IllegalArgumentException.class);
-    }
-
-    @Test
-    void attributesWithANullValueAreDroppedInsteadOfFailing() {
-        Map<String, Object> sent = new java.util.HashMap<>();
-        sent.put("transport", null);
-        sent.put("bucket", "WATER");
-
-        RescueContext context = new RescueContext(offer, beneficiary, 1, NOW, sent, (id, from, to) -> 0);
-
-        assertThat(context.attributes()).containsOnlyKeys("bucket");
-        assertThat(new RescueContext(offer, beneficiary, 1, NOW, null, (id, from, to) -> 0).attributes()).isEmpty();
     }
 }

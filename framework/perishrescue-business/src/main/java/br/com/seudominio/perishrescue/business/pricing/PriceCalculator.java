@@ -1,12 +1,13 @@
 package br.com.seudominio.perishrescue.business.pricing;
 
+import br.com.seudominio.perishrescue.business.autoconfigure.PerishRescueProperties;
 import br.com.seudominio.perishrescue.core.money.Money;
 import br.com.seudominio.perishrescue.core.percentage.Percentage;
 import br.com.seudominio.perishrescue.domain.entities.Beneficiary;
 import br.com.seudominio.perishrescue.domain.entities.Offer;
 import br.com.seudominio.perishrescue.domain.entities.PerishableResource;
 
-import org.springframework.beans.factory.annotation.Value;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
@@ -37,13 +38,24 @@ public class PriceCalculator {
     private final BigDecimal maxDiscount;
 
     /**
+     * Constructor used by Spring: the ceiling comes from {@code perishrescue.pricing.max-discount}.
+     *
+     * @param pricingPolicy the instance's pricing policy
+     * @param properties    the kernel's settings
+     */
+    @Autowired
+    public PriceCalculator(PricingPolicy pricingPolicy, PerishRescueProperties properties) {
+        this(pricingPolicy, properties.getPricing().getMaxDiscount());
+    }
+
+    /**
      * Constructor.
      *
-     * @param pricingPolicy the instance's (or the framework's default) pricing policy
+     * @param pricingPolicy the instance's pricing policy
      * @param maxDiscount   the largest discount the policy may grant, in percent
      */
     public PriceCalculator(PricingPolicy pricingPolicy,
-                           @Value("${perishrescue.pricing.max-discount:90}") double maxDiscount) {
+                           double maxDiscount) {
         this.pricingPolicy = pricingPolicy;
         this.maxDiscount = Percentage.of(maxDiscount).value();
     }

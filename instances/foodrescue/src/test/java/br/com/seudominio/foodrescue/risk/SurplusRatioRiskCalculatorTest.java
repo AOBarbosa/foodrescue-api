@@ -1,12 +1,12 @@
-package br.com.seudominio.perishrescue.business.risk;
-
-import static org.assertj.core.api.Assertions.assertThat;
+package br.com.seudominio.foodrescue.risk;
 
 import br.com.seudominio.perishrescue.core.percentage.Percentage;
 
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
+
+import static org.assertj.core.api.Assertions.assertThat;
 
 class SurplusRatioRiskCalculatorTest {
 

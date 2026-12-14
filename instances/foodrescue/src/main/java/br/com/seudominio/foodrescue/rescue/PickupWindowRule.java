@@ -1,5 +1,7 @@
-package br.com.seudominio.perishrescue.business.rescue;
+package br.com.seudominio.foodrescue.rescue;
 
+import br.com.seudominio.perishrescue.business.rescue.RescueContext;
+import br.com.seudominio.perishrescue.business.rescue.RescueRule;
 import br.com.seudominio.perishrescue.core.validation.ValidationError;
 import br.com.seudominio.perishrescue.domain.entities.Offerer;
 

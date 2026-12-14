@@ -7,9 +7,10 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import br.com.seudominio.perishrescue.business.autoconfigure.PerishRescueProperties;
 import br.com.seudominio.perishrescue.business.event.DomainEventPublisher;
-import br.com.seudominio.perishrescue.business.strategy.DiscountThenPriorityStrategy;
-import br.com.seudominio.perishrescue.business.strategy.RiskWeightedDiscountStrategy;
+import br.com.seudominio.perishrescue.business.strategy.SurplusDecision;
+import br.com.seudominio.perishrescue.business.strategy.SurplusDestinationStrategy;
 import br.com.seudominio.perishrescue.core.money.Money;
 import br.com.seudominio.perishrescue.core.percentage.Percentage;
 import br.com.seudominio.perishrescue.core.time.TimeProvider;
@@ -37,6 +38,14 @@ import java.util.Optional;
 
 class AiRecommendationServiceReassessTest {
 
+    /** The destination is the instance.s hot spot: this stub adds 10 points up to 60%, then prioritizes. */
+    private static final SurplusDestinationStrategy STEP_THEN_PRIORITIZE = context -> {
+        BigDecimal current = context.currentDiscount().value();
+        return current.compareTo(BigDecimal.valueOf(60)) >= 0
+                ? SurplusDecision.prioritize()
+                : SurplusDecision.additionalDiscount(Percentage.of(current.add(BigDecimal.TEN).min(BigDecimal.valueOf(60))));
+    };
+
     private static final LocalDateTime NOW = LocalDateTime.of(2026, 9, 14, 20, 0);
 
     private AiRecommendationRepository recommendationRepository;
@@ -62,8 +71,9 @@ class AiRecommendationServiceReassessTest {
         service = new AiRecommendationService(
                 recommendationRepository, new AiRecommendationMapper(), mock(Validator.class),
                 mock(MessageUtils.class), mock(ResourceService.class), wasteRiskService,
-                new RiskWeightedDiscountStrategy(0.6, 15, 4, 60), mock(DomainEventPublisher.class),
-                timeProvider, (resource, at) -> new br.com.seudominio.perishrescue.business.forecast.ForecastWindow(at, at.toLocalDate().atTime(22, 0), java.time.temporal.ChronoUnit.HOURS), 24, new DiscountThenPriorityStrategy(10, 60), 3, 60);
+                context -> Percentage.of(0), mock(DomainEventPublisher.class),
+                timeProvider, (resource, at) -> new br.com.seudominio.perishrescue.business.forecast.ForecastWindow(at, at.toLocalDate().atTime(22, 0), java.time.temporal.ChronoUnit.HOURS), STEP_THEN_PRIORITIZE,
+                new PerishRescueProperties());
 
         Offerer offerer = new Offerer();
         offerer.setId(1L);
@@ -172,8 +182,9 @@ class AiRecommendationServiceReassessTest {
         AiRecommendationService local = new AiRecommendationService(
                 recommendationRepository, new AiRecommendationMapper(), mock(Validator.class),
                 mock(MessageUtils.class), resourceService, wasteRiskService,
-                new RiskWeightedDiscountStrategy(0.6, 15, 4, 60), mock(DomainEventPublisher.class),
-                timeProvider, (resource, at) -> new br.com.seudominio.perishrescue.business.forecast.ForecastWindow(at, at.toLocalDate().atTime(22, 0), java.time.temporal.ChronoUnit.HOURS), 24, new DiscountThenPriorityStrategy(10, 60), 3, 60);
+                context -> Percentage.of(0), mock(DomainEventPublisher.class),
+                timeProvider, (resource, at) -> new br.com.seudominio.perishrescue.business.forecast.ForecastWindow(at, at.toLocalDate().atTime(22, 0), java.time.temporal.ChronoUnit.HOURS), STEP_THEN_PRIORITIZE,
+                new PerishRescueProperties());
 
         List<DiscountRecommendationDTO> chain = local.findChainForResource(10L, 1L);
 

@@ -1,6 +1,5 @@
 package br.com.seudominio.perishrescue.core.time;
 
-import org.springframework.stereotype.Component;
 
 import java.time.LocalDateTime;
 
@@ -10,7 +9,6 @@ import java.time.LocalDateTime;
  * @since 1.0.0
  * @author Andre Barbosa
  */
-@Component
 public class SystemTimeProvider implements TimeProvider {
 
     /**

@@ -1,11 +1,15 @@
-package br.com.seudominio.perishrescue.business.strategy;
+package br.com.seudominio.foodrescue.strategy;
 
-import static org.assertj.core.api.Assertions.assertThat;
-
+import br.com.seudominio.perishrescue.business.forecast.ForecastWindow;
+import br.com.seudominio.perishrescue.business.strategy.SurplusAction;
+import br.com.seudominio.perishrescue.business.strategy.SurplusContext;
+import br.com.seudominio.perishrescue.business.strategy.SurplusDecision;
 import br.com.seudominio.perishrescue.core.percentage.Percentage;
 import br.com.seudominio.perishrescue.domain.enums.RecommendationType;
 
 import org.junit.jupiter.api.Test;
+
+import static org.assertj.core.api.Assertions.assertThat;
 
 class DiscountThenPriorityStrategyTest {
 

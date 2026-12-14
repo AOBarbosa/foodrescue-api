@@ -103,13 +103,19 @@ pickup code and `pickupDeadline = min(now + pickup tolerance, offer deadline)`
 transition publishes `OfferStatusChangedEvent` / `ReservationStatusChangedEvent`:
 instances react to those events instead of changing the flow.
 
-### Hot spots 2, 3 and 4, and how defaults are overridden
+### Hot spots 2, 3 and 4: implemented by every instance
 
-| Hot spot | Interface | Framework default | FoodRescue |
-|---|---|---|---|
-| 2. Pricing | `business.pricing.PricingPolicy` | `StepwiseDepreciationPolicy` from `perishrescue.pricing.reference/unit/steps` (no steps = no discount) | `FoodItemPricingPolicy`: 75% for surprise bags, else 30%/70% from 4h/1h before closing |
-| 3. Rescue rules | `business.rescue.RescueRule` (every bean is checked) | none; reusable `QuotaPerBeneficiaryRule`, `PickupWindowRule`, `MinimumLotRule` | `FoodRescueRulesConfiguration`: 3 units per CPF per day + pickup within business hours |
-| 4. Forecast horizon | `business.forecast.ForecastHorizon` (+ `DemandForecastStrategy`, `perishrescue.forecast.business-description`) | `DeadlineForecastHorizon`: from now until the resource's `criticalDeadline`, in `perishrescue.forecast.granularity` (`HOURS`) | the default: until each offerer's own closing time, in hours; the Gemini prompt describes a small food business |
+The framework ships **no implementation** of its hot spots: each one is an
+interface the instance must implement and declare as a bean, otherwise the
+application does not start (rescue rules are a list, so none means no extra
+restriction).
+
+| Hot spot | Interface | FoodRescue |
+|---|---|---|
+| 2. Pricing | `business.pricing.PricingPolicy` | `FoodItemPricingPolicy`: 75% for surprise bags, else 30%/70% from 4h/1h before the critical deadline |
+| 3. Rescue rules | `business.rescue.RescueRule` (every bean is checked) | `FoodRescueRulesConfiguration` with `QuotaPerBeneficiaryRule` (3 units per CPF per day) and `PickupWindowRule` (pickup within business hours) |
+| 4. Forecast | `business.forecast.ForecastHorizon` (until when) and `business.forecast.DemandForecastStrategy` (how) | `FoodItemForecastHorizon`: until the offerer's closing time today, in hours; `GeminiDemandForecastStrategy` with `HistoricalAverageForecastStrategy` as fallback (or the historical one alone with `foodrescue.forecast.provider=historical`) |
+| Waste-risk flow | `business.risk.RiskCalculator`, `business.strategy.DiscountRecommendationStrategy`, `business.strategy.SurplusDestinationStrategy` | `SurplusRatioRiskCalculator`, `RiskWeightedDiscountStrategy`, `DiscountThenPriorityStrategy`, declared in `FoodRescueStrategiesConfiguration` |
 
 Kernel rules around pricing (`PriceCalculator`): the policy discount is capped
 at `perishrescue.pricing.max-discount` (default 90), the larger of the policy's
@@ -117,23 +123,39 @@ discount and the one already in the asking price wins, and repricing never
 raises a price. Rescue rules all run and their violations are reported
 together (422); the kernel's own invariants are not rules and always apply.
 
-Defaults live in `business.autoconfigure.PerishRescueDefaultsAutoConfiguration`,
+The only defaults the kernel ships are infrastructure: the clock
+(`TimeProvider`) and the event publisher (`DomainEventPublisher`), in
+`business.autoconfigure.PerishRescueDefaultsAutoConfiguration`. It is
 registered in `META-INF/spring/...AutoConfiguration.imports` and excluded from
 the kernel's component scan, so `@ConditionalOnMissingBean` is evaluated after
-the instance's beans: an instance overrides a default just by declaring its
-own bean.
+the instance's beans: an instance replaces them just by declaring its own.
+
+The kernel's settings are bound from `perishrescue.*`
+(`business.autoconfigure.PerishRescueProperties`, and the web layer's
+`perishrescue.api.*`, `perishrescue.security.jwt.*` in
+`rest.boot.PerishRescueWebProperties`); they tune frozen spots only. The JWT
+secret has no default, so an instance without one fails at startup.
 
 | Property | Default | Meaning |
 |---|---|---|
-| `perishrescue.pricing.max-discount` | `90` | Largest discount a pricing policy may grant (%) |
-| `perishrescue.pricing.reference` / `.unit` / `.steps` | `UNTIL_DEADLINE` / `HOURS` / empty | Default stepwise policy |
+| `perishrescue.pricing.max-discount` | `90` | Largest discount the instance's pricing policy may grant (%) |
 | `perishrescue.pricing.repricing-interval-ms` | `300000` | Repricing period |
 | `perishrescue.reservation.pickup-tolerance-minutes` | `120` | How long a reservation waits for pickup |
 | `perishrescue.lifecycle.check-interval-ms` | `60000` | Expiration check period |
-| `perishrescue.forecast.granularity` | `HOURS` | Unit of the forecast window (`HOURS` or `DAYS`) |
-| `perishrescue.forecast.business-description` | generic | How the business is described to the AI forecast |
+| `perishrescue.forecast.business-description` | generic | How the business is described to the forecast strategy |
+| `perishrescue.forecast.min-sales` / `.lookback-weeks` | `5` / `4` | Sales history needed and considered |
+| `perishrescue.waste-risk.threshold` | `70` | Risk (%) above which a resource is flagged |
+| `perishrescue.recommendation.ttl-hours` | `24` | Lifetime of a discount recommendation |
+| `perishrescue.surplus.window` / `.cooldown-minutes` | `3` / `60` | When and how often a persisting surplus is reassessed |
+| `perishrescue.offerer.categories` | empty (any) | Categories an offerer may declare |
 | `perishrescue.api.title` / `.description` | `PerishRescue API` | Swagger UI title and description |
-| `app.surplus.donate-when-exhausted` | `false` | Whether the surplus strategy may suggest a donation after a priority exposure |
+| `perishrescue.security.jwt.secret` / `.expiration-ms` | none / `3600000` | JWT signing secret and token lifetime |
+
+FoodRescue's own implementations are configured under `foodrescue.*`
+(`config.FoodRescueProperties`): `foodrescue.forecast.provider`,
+`foodrescue.gemini.*` (API key from `GEMINI_API_KEY`),
+`foodrescue.recommendation.*` (risk factor, urgency bonus and hours, maximum
+suggested discount) and `foodrescue.surplus.*` (discount step, donation).
 
 ### Liquibase
 

@@ -1,9 +1,11 @@
-package br.com.seudominio.perishrescue.business.forecast;
+package br.com.seudominio.foodrescue.forecast;
 
+import br.com.seudominio.perishrescue.business.forecast.DemandForecastStrategy;
+import br.com.seudominio.perishrescue.business.forecast.ForecastContext;
+import br.com.seudominio.perishrescue.business.forecast.ForecastResult;
+import br.com.seudominio.perishrescue.business.forecast.ForecastWindow;
 import br.com.seudominio.perishrescue.domain.entities.Sale;
 import br.com.seudominio.perishrescue.domain.enums.ForecastConfidence;
-
-import org.springframework.stereotype.Component;
 
 import java.time.DayOfWeek;
 import java.time.LocalDate;
@@ -33,7 +35,6 @@ import java.util.function.Predicate;
  * @author Andre Barbosa
  * @since 1.0.0
  */
-@Component
 public class HistoricalAverageForecastStrategy implements DemandForecastStrategy {
 
     /**

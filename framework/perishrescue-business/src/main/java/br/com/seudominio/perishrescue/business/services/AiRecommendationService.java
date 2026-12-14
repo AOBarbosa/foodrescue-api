@@ -1,5 +1,6 @@
 package br.com.seudominio.perishrescue.business.services;
 
+import br.com.seudominio.perishrescue.business.autoconfigure.PerishRescueProperties;
 import br.com.seudominio.perishrescue.business.event.DiscountRecommendationRespondedEvent;
 import br.com.seudominio.perishrescue.business.event.DomainEventPublisher;
 import br.com.seudominio.perishrescue.business.forecast.ForecastHorizon;
@@ -29,7 +30,6 @@ import br.com.seudominio.perishrescue.persistence.repositories.AiRecommendationR
 
 import jakarta.validation.Validator;
 
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -90,11 +90,9 @@ public class AiRecommendationService extends GenericService<AiRecommendation, Di
      * @param eventPublisher   the domain event publisher
      * @param timeProvider     the current date and time provider
      * @param forecastHorizon  the instance's forecast horizon (hot spot 4), shared with the forecast of UC05
-     * @param ttlHours         how many hours a pending recommendation waits before expiring
      * @param surplusStrategy  the decision between a deeper discount and priority (UC10)
-     * @param reassessmentWindow how much time before the end of the forecast window, in the window's
-     *                           unit (hours for FoodRescue), a persisting risk is reassessed (UC10)
-     * @param reassessmentCooldownMinutes minimum minutes between two recommendations of the same resource (UC10)
+     * @param properties       the kernel's settings: recommendation TTL ({@code perishrescue.recommendation.ttl-hours}),
+     *                         reassessment window and cooldown ({@code perishrescue.surplus.window}, {@code .cooldown-minutes})
      */
     public AiRecommendationService(
             AiRecommendationRepository repository,
@@ -107,10 +105,8 @@ public class AiRecommendationService extends GenericService<AiRecommendation, Di
             DomainEventPublisher eventPublisher,
             TimeProvider timeProvider,
             ForecastHorizon forecastHorizon,
-            @Value("${app.discount.recommendation-ttl-hours:24}") long ttlHours,
             SurplusDestinationStrategy surplusStrategy,
-            @Value("${app.surplus.window:${app.surplus.window-hours:3}}") long reassessmentWindow,
-            @Value("${app.surplus.cooldown-minutes:60}") long reassessmentCooldownMinutes) {
+            PerishRescueProperties properties) {
         super(repository, mapper, validator, messageUtils);
         this.recommendationRepository = repository;
         this.recommendationMapper = mapper;
@@ -120,10 +116,10 @@ public class AiRecommendationService extends GenericService<AiRecommendation, Di
         this.eventPublisher = eventPublisher;
         this.timeProvider = timeProvider;
         this.forecastHorizon = forecastHorizon;
-        this.ttlHours = ttlHours;
+        this.ttlHours = properties.getRecommendation().getTtlHours();
         this.surplusStrategy = surplusStrategy;
-        this.reassessmentWindow = reassessmentWindow;
-        this.reassessmentCooldownMinutes = reassessmentCooldownMinutes;
+        this.reassessmentWindow = properties.getSurplus().getWindow();
+        this.reassessmentCooldownMinutes = properties.getSurplus().getCooldownMinutes();
     }
 
     /**

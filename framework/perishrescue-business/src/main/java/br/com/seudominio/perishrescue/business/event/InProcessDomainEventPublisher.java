@@ -1,7 +1,6 @@
 package br.com.seudominio.perishrescue.business.event;
 
 import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.stereotype.Component;
 
 /**
  * {@link DomainEventPublisher} backed by Spring's own event mechanism, so
@@ -15,7 +14,6 @@ import org.springframework.stereotype.Component;
  * @author Hugo Jose
  * @since 1.0.0
  */
-@Component
 public class InProcessDomainEventPublisher implements DomainEventPublisher {
 
     private final ApplicationEventPublisher applicationEventPublisher;

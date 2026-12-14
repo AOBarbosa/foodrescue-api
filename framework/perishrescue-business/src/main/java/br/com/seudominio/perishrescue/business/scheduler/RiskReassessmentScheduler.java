@@ -29,7 +29,7 @@ public class RiskReassessmentScheduler {
     /**
      * Runs one reassessment cycle.
      */
-    @Scheduled(fixedDelayString = "${app.surplus.reassessment-interval-ms:900000}")
+    @Scheduled(fixedDelayString = "${perishrescue.surplus.reassessment-interval-ms:900000}")
     public void reassess() {
         aiRecommendationService.reassessSurplusDestination();
     }

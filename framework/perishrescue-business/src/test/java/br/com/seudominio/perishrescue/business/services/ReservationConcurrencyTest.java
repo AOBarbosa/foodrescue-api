@@ -2,6 +2,7 @@ package br.com.seudominio.perishrescue.business.services;
 
 import br.com.seudominio.perishrescue.business.event.InProcessDomainEventPublisher;
 import br.com.seudominio.perishrescue.business.pricing.PriceCalculator;
+import br.com.seudominio.perishrescue.business.pricing.PricingPolicy;
 import br.com.seudominio.perishrescue.business.rescue.RepositoryReservationHistory;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -9,6 +10,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import br.com.seudominio.perishrescue.business.validation.validators.OfferBusinessValidator;
 import br.com.seudominio.perishrescue.business.validation.validators.ReservationBusinessValidator;
 import br.com.seudominio.perishrescue.core.money.Money;
+import br.com.seudominio.perishrescue.core.percentage.Percentage;
 import br.com.seudominio.perishrescue.core.time.SystemTimeProvider;
 import br.com.seudominio.perishrescue.core.utils.MessageUtils;
 import br.com.seudominio.perishrescue.domain.dtos.ReserveOfferRequest;
@@ -92,6 +94,12 @@ class ReservationConcurrencyTest {
             InProcessDomainEventPublisher.class
     })
     static class TestConfig {
+
+        /** The kernel ships no pricing policy: the instance always provides one. */
+        @Bean
+        PricingPolicy pricingPolicy() {
+            return context -> Percentage.of(0);
+        }
 
         @Bean
         MessageUtils messageUtils() {

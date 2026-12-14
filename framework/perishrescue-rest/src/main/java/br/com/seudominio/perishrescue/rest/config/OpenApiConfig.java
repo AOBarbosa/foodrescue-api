@@ -1,12 +1,13 @@
 package br.com.seudominio.perishrescue.rest.config;
 
+import br.com.seudominio.perishrescue.rest.boot.PerishRescueWebProperties;
+
 import io.swagger.v3.oas.models.Components;
 import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.info.Info;
 import io.swagger.v3.oas.models.security.SecurityRequirement;
 import io.swagger.v3.oas.models.security.SecurityScheme;
 
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -27,20 +28,16 @@ public class OpenApiConfig {
      * description belong to the instance ({@code perishrescue.api.title},
      * {@code perishrescue.api.description}).
      *
-     * @param title       the API title shown in Swagger UI
-     * @param description the API description shown in Swagger UI
+     * @param properties the web layer's settings: title and description ({@code perishrescue.api.*})
      * @return the OpenAPI definition
      */
     @Bean
-    public OpenAPI customOpenAPI(
-            @Value("${perishrescue.api.title:PerishRescue API}") String title,
-            @Value("${perishrescue.api.description:REST API for rescuing perishable resources: offerers publish surplus that beneficiaries reserve and pick up.}")
-            String description) {
+    public OpenAPI customOpenAPI(PerishRescueWebProperties properties) {
         return new OpenAPI()
                 .info(new Info()
-                        .title(title)
+                        .title(properties.getApi().getTitle())
                         .version("0.1.0")
-                        .description(description))
+                        .description(properties.getApi().getDescription()))
                 .addSecurityItem(new SecurityRequirement().addList(BEARER_AUTH))
                 .components(new Components()
                         .addSecuritySchemes(BEARER_AUTH, new SecurityScheme()
