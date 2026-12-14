@@ -788,6 +788,7 @@ mvn -B install -DskipTests                 # instala os módulos do framework no
 mvn -f instances/foodrescue spring-boot:run
 
 # popular dados de demonstração (apaga as tabelas da aplicação antes!)
+# ATENÇÃO: o seed.sh ainda usa o esquema da Fase 1 e falha no banco atual (ver CHANGELOG)
 ./seed.sh
 
 # build + testes (o que o CI roda, com JDK 21)

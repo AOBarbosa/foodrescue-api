@@ -125,6 +125,9 @@ as tabelas de `FoodItem`. **É preciso recriar o banco:** `docker compose down -
 - **Baixa concorrente de estoque:** `PerishableResource` ainda não tem `@Version`, então duas
   vendas no balcão ao mesmo tempo podem perder uma atualização (problema 3 em
   [`ANALISE_CONCORRENCIA_E_EXCECOES.md`](ANALISE_CONCORRENCIA_E_EXCECOES.md)).
+- **`seed.sh` desatualizado:** o script ainda insere nas tabelas da Fase 1 (`establishments`,
+  `consumers`, `products`), que viraram `offerers`, `beneficiaries` e `resources`/`food_items`.
+  Ele falha no banco atual até ser reescrito para o novo esquema.
 - Avisos não bloqueantes: `@Temporal` obsoleto nas entidades, `spring.jpa.open-in-view` ativo por
   padrão e senha de segurança gerada pelo Spring.
 
