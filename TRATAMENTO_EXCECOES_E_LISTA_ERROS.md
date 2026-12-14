@@ -2,15 +2,32 @@
 
 Este documento explica em profundidade **como todas as exceções são criadas, lançadas, propagadas e tratadas** em cada camada do **FoodRescue API**, e detalha passo a passo **como funciona o mecanismo de acumulação na lista de erros (`errors` → `ValidationError` → `ValidationException` → `ApiSubError`)**.
 
+> [!NOTE]
+> **Atualização da Fase 2 (framework PerishRescue).** Este documento foi escrito antes da
+> refatoração em framework + instância. Os links já apontam para os arquivos atuais, mas o
+> texto mantém os nomes originais. Correspondência:
+>
+> | Nome antigo | Nome atual |
+> |---|---|
+> | módulos `core`, `domain`, `persistence`, `business`, `rest` | `framework/perishrescue-*` (+ instância em `instances/foodrescue`) |
+> | pacote `br.com.seudominio.foodrescue.*` | `br.com.seudominio.perishrescue.*` |
+> | `Establishment*` | `Offerer*` |
+> | `Consumer*` | `Beneficiary*` |
+> | `OfferOrder*` | `Reservation*` |
+> | `Product` / `ProductService` | `PerishableResource` (instância: `FoodItem`) / `ResourceService` |
+> | `WeekdayHourlyAverageForecastStrategy` | `HistoricalAverageForecastStrategy` |
+>
+> Veja o [CHANGELOG](CHANGELOG.md) para o resumo das mudanças.
+
 ---
 
 ## 1. Filosofia e Fluxo Geral de Exceções entre as Camadas
 
 O projeto segue o princípio de **Tratamento Centralizado de Exceções** combinado com **Exceções de Domínio Semânticas**:
 
-1. **Zero `try/catch` nos Controllers:** Nenhum Controller na camada `rest` faz tratamento manual de erro. Os Controllers apenas delegam a chamada para o Service e empacotam o retorno em um [`ApiResponse`](rest/src/main/java/br/com/seudominio/foodrescue/rest/dtos/ApiResponse.java).
+1. **Zero `try/catch` nos Controllers:** Nenhum Controller na camada `rest` faz tratamento manual de erro. Os Controllers apenas delegam a chamada para o Service e empacotam o retorno em um [`ApiResponse`](framework/perishrescue-rest/src/main/java/br/com/seudominio/perishrescue/rest/dtos/ApiResponse.java).
 2. **Rollback Transacional Automático:** Todas as exceções customizadas do sistema herdam de `RuntimeException` (*unchecked*). Como todos os Services da camada `business` possuem `@Transactional`, qualquer exceção lançada interrompe imediatamente o fluxo e instrui o Spring/Hibernate a fazer **rollback completo** da transação no banco de dados.
-3. **Envelope Único de Resposta:** Tanto respostas de sucesso (`200`/`201`) quanto respostas de erro (`400`/`401`/`403`/`404`/`409`/`422`/`500`) retornam exatamente a mesma estrutura JSON raiz: [`ApiResponse<T>`](rest/src/main/java/br/com/seudominio/foodrescue/rest/dtos/ApiResponse.java).
+3. **Envelope Único de Resposta:** Tanto respostas de sucesso (`200`/`201`) quanto respostas de erro (`400`/`401`/`403`/`404`/`409`/`422`/`500`) retornam exatamente a mesma estrutura JSON raiz: [`ApiResponse<T>`](framework/perishrescue-rest/src/main/java/br/com/seudominio/perishrescue/rest/dtos/ApiResponse.java).
 
 ```mermaid
 flowchart LR
@@ -35,17 +52,17 @@ Em validações tradicionais, o código costuma lançar uma exceção logo na pr
 
 | Ordem | Classe / Record | Camada | Papel no Fluxo da Lista de Erros |
 | :--- | :--- | :--- | :--- |
-| **1º** | [`ValidationError`](core/src/main/java/br/com/seudominio/foodrescue/core/validation/ValidationError.java) | `core` | Record imutável que representa **1 erro individual** encontrado durante a validação: `(String message, String field, Object invalidValue, String code)`. |
-| **2º** | [`AbstractValidator<T>`](core/src/main/java/br/com/seudominio/foodrescue/core/validation/AbstractValidator.java) | `core` | Classe base que mantém a lista `protected final List<ValidationError> errors = new ArrayList<>()` e fornece o método auxiliar `addError(...)`. |
-| **3º** | [`ValidationException`](core/src/main/java/br/com/seudominio/foodrescue/core/validation/exception/ValidationException.java) | `core` | Exceção (`RuntimeException`) lançada quando `!errors.isEmpty()`. Ela carrega dentro de si o `List<ValidationError> errors` completo. |
-| **4º** | [`ApiSubError`](rest/src/main/java/br/com/seudominio/foodrescue/rest/dtos/ApiSubError.java) | `rest` | DTO de saída que representa **1 item da lista `subErrors`** no JSON de erro enviado ao cliente HTTP. |
-| **5º** | [`ApiError`](rest/src/main/java/br/com/seudominio/foodrescue/rest/dtos/ApiError.java) | `rest` | Objeto principal de erro colocado no campo `data` do `ApiResponse`, contendo o atributo `private List<ApiSubError> subErrors`. |
+| **1º** | [`ValidationError`](framework/perishrescue-core/src/main/java/br/com/seudominio/perishrescue/core/validation/ValidationError.java) | `core` | Record imutável que representa **1 erro individual** encontrado durante a validação: `(String message, String field, Object invalidValue, String code)`. |
+| **2º** | [`AbstractValidator<T>`](framework/perishrescue-core/src/main/java/br/com/seudominio/perishrescue/core/validation/AbstractValidator.java) | `core` | Classe base que mantém a lista `protected final List<ValidationError> errors = new ArrayList<>()` e fornece o método auxiliar `addError(...)`. |
+| **3º** | [`ValidationException`](framework/perishrescue-core/src/main/java/br/com/seudominio/perishrescue/core/validation/exception/ValidationException.java) | `core` | Exceção (`RuntimeException`) lançada quando `!errors.isEmpty()`. Ela carrega dentro de si o `List<ValidationError> errors` completo. |
+| **4º** | [`ApiSubError`](framework/perishrescue-rest/src/main/java/br/com/seudominio/perishrescue/rest/dtos/ApiSubError.java) | `rest` | DTO de saída que representa **1 item da lista `subErrors`** no JSON de erro enviado ao cliente HTTP. |
+| **5º** | [`ApiError`](framework/perishrescue-rest/src/main/java/br/com/seudominio/perishrescue/rest/dtos/ApiError.java) | `rest` | Objeto principal de erro colocado no campo `data` do `ApiResponse`, contendo o atributo `private List<ApiSubError> subErrors`. |
 
 ---
 
 ### 2.2. O Ciclo de Vida da Lista `errors` no Código
 
-Veja exatamente o que acontece quando um Service chama `validator.validateOperation(entity, BusinessOperation.CREATE)` (por exemplo, no [`EstablishmentBusinessValidator`](business/src/main/java/br/com/seudominio/foodrescue/business/validation/validators/EstablishmentBusinessValidator.java)):
+Veja exatamente o que acontece quando um Service chama `validator.validateOperation(entity, BusinessOperation.CREATE)` (por exemplo, no [`EstablishmentBusinessValidator`](framework/perishrescue-business/src/main/java/br/com/seudominio/perishrescue/business/validation/validators/OffererBusinessValidator.java)):
 
 ```mermaid
 sequenceDiagram
@@ -93,7 +110,7 @@ sequenceDiagram
     end
 ```
 
-#### Detalhe de cada etapa dentro de [`AbstractValidator`](core/src/main/java/br/com/seudominio/foodrescue/core/validation/AbstractValidator.java):
+#### Detalhe de cada etapa dentro de [`AbstractValidator`](framework/perishrescue-core/src/main/java/br/com/seudominio/perishrescue/core/validation/AbstractValidator.java):
 
 1. **Limpeza (`errors.clear()`):** Garante que a lista comece vazia no início da validação.
 2. **Coleta sem interrupção (`doValidate` + `addError`):**
@@ -103,7 +120,7 @@ sequenceDiagram
        errors.add(new ValidationError(message, field, invalidValue, code));
    }
    ```
-   Repare que `addError` **não dá `throw`**. Assim, mesmo que o CNPJ seja inválido na linha 57 do [`EstablishmentBusinessValidator`](business/src/main/java/br/com/seudominio/foodrescue/business/validation/validators/EstablishmentBusinessValidator.java), o validador **continua executando** a linha 58 (`validateCnpjUnique`) e a linha 59 (`validateEmailUnique`).
+   Repare que `addError` **não dá `throw`**. Assim, mesmo que o CNPJ seja inválido na linha 57 do [`EstablishmentBusinessValidator`](framework/perishrescue-business/src/main/java/br/com/seudominio/perishrescue/business/validation/validators/OffererBusinessValidator.java), o validador **continua executando** a linha 58 (`validateCnpjUnique`) e a linha 59 (`validateEmailUnique`).
 3. **Concatenação do Resumo (`getMessagesErrors()`):**
    Se a lista `errors` tiver 2 itens (`"invalid CNPJ"` e `"email already registered"`), o método `getMessagesErrors()` une todos com `"; "`:
    ```java
@@ -113,9 +130,9 @@ sequenceDiagram
    // Resultado: "Validation failed: invalid CNPJ; email already registered"
    ```
 4. **Disparo Único (`throw new ValidationException`):**
-   A [`ValidationException`](core/src/main/java/br/com/seudominio/foodrescue/core/validation/exception/ValidationException.java) é lançada carregando tanto a mensagem concatenada quanto a `List<ValidationError> errors`.
-5. **Tradução para `subErrors` no [`RestExceptionHandler`](rest/src/main/java/br/com/seudominio/foodrescue/rest/exception/RestExceptionHandler.java):**
-   Quando a `ValidationException` chega na camada `rest`, o método `handleValidationException` percorre `ex.getErrors()` e transforma cada `ValidationError` em um [`ApiSubError`](rest/src/main/java/br/com/seudominio/foodrescue/rest/dtos/ApiSubError.java):
+   A [`ValidationException`](framework/perishrescue-core/src/main/java/br/com/seudominio/perishrescue/core/validation/exception/ValidationException.java) é lançada carregando tanto a mensagem concatenada quanto a `List<ValidationError> errors`.
+5. **Tradução para `subErrors` no [`RestExceptionHandler`](framework/perishrescue-rest/src/main/java/br/com/seudominio/perishrescue/rest/exception/RestExceptionHandler.java):**
+   Quando a `ValidationException` chega na camada `rest`, o método `handleValidationException` percorre `ex.getErrors()` e transforma cada `ValidationError` em um [`ApiSubError`](framework/perishrescue-rest/src/main/java/br/com/seudominio/perishrescue/rest/dtos/ApiSubError.java):
    ```java
    @ExceptionHandler(ValidationException.class)
    public ResponseEntity<ApiResponse<Object>> handleValidationException(ValidationException ex, HttpServletRequest request) {
@@ -164,13 +181,13 @@ Se um estabelecimento tentar se cadastrar com um CNPJ inválido (`11.111.111/111
 
 ### 2.3. As 3 Origens Possíveis de `subErrors` na API
 
-A lista `subErrors` dentro de [`ApiError`](rest/src/main/java/br/com/seudominio/foodrescue/rest/dtos/ApiError.java) não é usada apenas pela `ValidationException`. Existem **3 situações** em que o [`RestExceptionHandler`](rest/src/main/java/br/com/seudominio/foodrescue/rest/exception/RestExceptionHandler.java) popula `subErrors`, cada uma usando um construtor/fábrica diferente de [`ApiSubError`](rest/src/main/java/br/com/seudominio/foodrescue/rest/dtos/ApiSubError.java):
+A lista `subErrors` dentro de [`ApiError`](framework/perishrescue-rest/src/main/java/br/com/seudominio/perishrescue/rest/dtos/ApiError.java) não é usada apenas pela `ValidationException`. Existem **3 situações** em que o [`RestExceptionHandler`](framework/perishrescue-rest/src/main/java/br/com/seudominio/perishrescue/rest/exception/RestExceptionHandler.java) popula `subErrors`, cada uma usando um construtor/fábrica diferente de [`ApiSubError`](framework/perishrescue-rest/src/main/java/br/com/seudominio/perishrescue/rest/dtos/ApiSubError.java):
 
 | Origem da Falha | Exceção Capturada | Status HTTP | Construtor de `ApiSubError` usado | Campos preenchidos em cada item de `subErrors` |
 | :--- | :--- | :--- | :--- | :--- |
 | **1. Payload de Entrada no Controller** (`@Valid @RequestBody` falha no DTO antes de entrar no Service) | `MethodArgumentNotValidException` | **400 Bad Request** | `new ApiSubError(field, message)` | `field`, `message` *(omite `rejectedValue` para nunca refletir senhas/dados sensíveis no JSON)* |
-| **2. Validação Direta de Constraints JPA** (chamada pelo [`GenericService.save/update`](business/src/main/java/br/com/seudominio/foodrescue/business/services/GenericService.java)) | `ConstraintViolationException` | **400 Bad Request** | `new ApiSubError(object, field, rejectedValue, message)` | `object`, `field`, `rejectedValue`, `message` |
-| **3. Validador de Negócio (`BusinessValidator`) ou Value Object ([`Money`](core/src/main/java/br/com/seudominio/foodrescue/core/money/Money.java), [`Percentage`](core/src/main/java/br/com/seudominio/foodrescue/core/percentage/Percentage.java))** | [`ValidationException`](core/src/main/java/br/com/seudominio/foodrescue/core/validation/exception/ValidationException.java) | **422 Unprocessable Entity** | `ApiSubError.withCode(field, message, code)` | `field`, `message`, `code` *(ex: `INVALID_CNPJ_FORMAT`, `EMAIL_ALREADY_EXISTS`, `NEGATIVE_AMOUNT`)* |
+| **2. Validação Direta de Constraints JPA** (chamada pelo [`GenericService.save/update`](framework/perishrescue-business/src/main/java/br/com/seudominio/perishrescue/business/services/GenericService.java)) | `ConstraintViolationException` | **400 Bad Request** | `new ApiSubError(object, field, rejectedValue, message)` | `object`, `field`, `rejectedValue`, `message` |
+| **3. Validador de Negócio (`BusinessValidator`) ou Value Object ([`Money`](framework/perishrescue-core/src/main/java/br/com/seudominio/perishrescue/core/money/Money.java), [`Percentage`](framework/perishrescue-core/src/main/java/br/com/seudominio/perishrescue/core/percentage/Percentage.java))** | [`ValidationException`](framework/perishrescue-core/src/main/java/br/com/seudominio/perishrescue/core/validation/exception/ValidationException.java) | **422 Unprocessable Entity** | `ApiSubError.withCode(field, message, code)` | `field`, `message`, `code` *(ex: `INVALID_CNPJ_FORMAT`, `EMAIL_ALREADY_EXISTS`, `NEGATIVE_AMOUNT`)* |
 
 ---
 
@@ -179,40 +196,40 @@ A lista `subErrors` dentro de [`ApiError`](rest/src/main/java/br/com/seudominio/
 Existem **3 pontos de interceptação** de exceções no sistema, dependendo de onde o erro ocorre:
 
 ### Ponto de Interceptação A: Camada `business` (Tratamento Interno de Falhas de IA)
-* **Exceção:** [`GeminiException`](business/src/main/java/br/com/seudominio/foodrescue/business/ai/GeminiException.java)
-* **Quem lança:** [`GeminiClient`](business/src/main/java/br/com/seudominio/foodrescue/business/ai/GeminiClient.java) quando a chave de API não está configurada, quando ocorre erro de rede/timeout (`IOException` / `InterruptedException`), quando a API do Google responde status diferente de `200` ou quando o JSON retornado pela IA é inválido.
-* **Onde e como é tratada:** Dentro da própria camada `business` (por exemplo, em [`GeminiDemandForecastStrategy.forecast`](business/src/main/java/br/com/seudominio/foodrescue/business/forecast/GeminiDemandForecastStrategy.java)). O bloco `catch (GeminiException | IllegalArgumentException e)` intercepta o erro, registra um `LOGGER.warn(...)` e retorna imediatamente o resultado da estratégia estatística (`fallback`). **Essa exceção nunca chega à camada `rest`.**
+* **Exceção:** [`GeminiException`](framework/perishrescue-business/src/main/java/br/com/seudominio/perishrescue/business/ai/GeminiException.java)
+* **Quem lança:** [`GeminiClient`](framework/perishrescue-business/src/main/java/br/com/seudominio/perishrescue/business/ai/GeminiClient.java) quando a chave de API não está configurada, quando ocorre erro de rede/timeout (`IOException` / `InterruptedException`), quando a API do Google responde status diferente de `200` ou quando o JSON retornado pela IA é inválido.
+* **Onde e como é tratada:** Dentro da própria camada `business` (por exemplo, em [`GeminiDemandForecastStrategy.forecast`](framework/perishrescue-business/src/main/java/br/com/seudominio/perishrescue/business/forecast/GeminiDemandForecastStrategy.java)). O bloco `catch (GeminiException | IllegalArgumentException e)` intercepta o erro, registra um `LOGGER.warn(...)` e retorna imediatamente o resultado da estratégia estatística (`fallback`). **Essa exceção nunca chega à camada `rest`.**
 
 ---
 
 ### Ponto de Interceptação B: Filtros do Spring Security na Camada `rest` (Antes do Controller)
 Quando uma requisição chega sem token JWT ou com um JWT inválido/expirado em uma rota protegida, ela é barrada na cadeia de filtros do Spring Security **antes de entrar no DispatcherServlet / Spring MVC**. Por isso, o `@RestControllerAdvice` não é acionado nesses casos; quem trata são dois componentes dedicados:
 
-1. **[`RestAuthenticationEntryPoint`](rest/src/main/java/br/com/seudominio/foodrescue/rest/security/RestAuthenticationEntryPoint.java) (`401 Unauthorized`):**
+1. **[`RestAuthenticationEntryPoint`](framework/perishrescue-rest/src/main/java/br/com/seudominio/perishrescue/rest/security/RestAuthenticationEntryPoint.java) (`401 Unauthorized`):**
    * Acionado quando o usuário não está autenticado (sem header `Authorization: Bearer ...` ou token inválido).
    * Constrói um `ApiError(HttpStatus.UNAUTHORIZED, "Authentication required", MessageCode.UNAUTHORIZED)` e serializa diretamente no `HttpServletResponse` usando um `ObjectMapper` próprio configurado com `JavaTimeModule`.
-2. **[`RestAccessDeniedHandler`](rest/src/main/java/br/com/seudominio/foodrescue/rest/security/RestAccessDeniedHandler.java) (`403 Forbidden`):**
+2. **[`RestAccessDeniedHandler`](framework/perishrescue-rest/src/main/java/br/com/seudominio/perishrescue/rest/security/RestAccessDeniedHandler.java) (`403 Forbidden`):**
    * Acionado quando um usuário autenticado tenta acessar uma rota bloqueada no nível de filtro de segurança.
    * Serializa diretamente no `HttpServletResponse` um `ApiError(HttpStatus.FORBIDDEN, "Access denied", MessageCode.ACCESS_DENIED)`.
 
 ---
 
-### Ponto de Interceptação C: [`RestExceptionHandler`](rest/src/main/java/br/com/seudominio/foodrescue/rest/exception/RestExceptionHandler.java) (`@RestControllerAdvice`)
-Qualquer exceção lançada a partir do momento em que a requisição entra no Spring MVC (desserialização do JSON, validação `@Valid`, avaliação de `@PreAuthorize`, execução do Service ou commit do repositório JPA) é capturada pelo [`RestExceptionHandler`](rest/src/main/java/br/com/seudominio/foodrescue/rest/exception/RestExceptionHandler.java):
+### Ponto de Interceptação C: [`RestExceptionHandler`](framework/perishrescue-rest/src/main/java/br/com/seudominio/perishrescue/rest/exception/RestExceptionHandler.java) (`@RestControllerAdvice`)
+Qualquer exceção lançada a partir do momento em que a requisição entra no Spring MVC (desserialização do JSON, validação `@Valid`, avaliação de `@PreAuthorize`, execução do Service ou commit do repositório JPA) é capturada pelo [`RestExceptionHandler`](framework/perishrescue-rest/src/main/java/br/com/seudominio/perishrescue/rest/exception/RestExceptionHandler.java):
 
 1. **Exceções de Domínio (`domain.exception`):**
-   * [`EntityNotFoundException`](domain/src/main/java/br/com/seudominio/foodrescue/domain/exception/EntityNotFoundException.java) → **HTTP 404 (`NOT_FOUND`)** com `MessageCode.ENTITY_NOT_FOUND`. Usada tanto quando um ID não existe no banco quanto quando o registro pertence a outro estabelecimento/consumidor (para não revelar a existência de recursos de terceiros).
-   * [`DuplicateEntityException`](domain/src/main/java/br/com/seudominio/foodrescue/domain/exception/DuplicateEntityException.java) → **HTTP 409 (`CONFLICT`)** com `MessageCode.DUPLICATE_ENTITY`.
-   * [`BusinessRuleViolationException`](domain/src/main/java/br/com/seudominio/foodrescue/domain/exception/BusinessRuleViolationException.java) → **HTTP 422 (`UNPROCESSABLE_ENTITY`)** com `MessageCode.BUSINESS_RULE_VIOLATION`. Usada para regras de fluxo e estado (ex.: senha incorreta no login, produto sem histórico mínimo de vendas para previsão, oferta já encerrada ou expirada, quantidade solicitada maior que o saldo disponível).
+   * [`EntityNotFoundException`](framework/perishrescue-domain/src/main/java/br/com/seudominio/perishrescue/domain/exception/EntityNotFoundException.java) → **HTTP 404 (`NOT_FOUND`)** com `MessageCode.ENTITY_NOT_FOUND`. Usada tanto quando um ID não existe no banco quanto quando o registro pertence a outro estabelecimento/consumidor (para não revelar a existência de recursos de terceiros).
+   * [`DuplicateEntityException`](framework/perishrescue-domain/src/main/java/br/com/seudominio/perishrescue/domain/exception/DuplicateEntityException.java) → **HTTP 409 (`CONFLICT`)** com `MessageCode.DUPLICATE_ENTITY`.
+   * [`BusinessRuleViolationException`](framework/perishrescue-domain/src/main/java/br/com/seudominio/perishrescue/domain/exception/BusinessRuleViolationException.java) → **HTTP 422 (`UNPROCESSABLE_ENTITY`)** com `MessageCode.BUSINESS_RULE_VIOLATION`. Usada para regras de fluxo e estado (ex.: senha incorreta no login, produto sem histórico mínimo de vendas para previsão, oferta já encerrada ou expirada, quantidade solicitada maior que o saldo disponível).
 2. **Exceção da Lista de Validação (`core.validation.exception`):**
-   * [`ValidationException`](core/src/main/java/br/com/seudominio/foodrescue/core/validation/exception/ValidationException.java) → **HTTP 422 (`UNPROCESSABLE_ENTITY`)** com `MessageCode.VALIDATION_ERROR` e a lista `subErrors` preenchida.
+   * [`ValidationException`](framework/perishrescue-core/src/main/java/br/com/seudominio/perishrescue/core/validation/exception/ValidationException.java) → **HTTP 422 (`UNPROCESSABLE_ENTITY`)** com `MessageCode.VALIDATION_ERROR` e a lista `subErrors` preenchida.
 3. **Exceções de Entrada e Bean Validation (`jakarta.validation` / `spring.web`):**
    * `MethodArgumentNotValidException` → **HTTP 400 (`BAD_REQUEST`)** com `MessageCode.VALIDATION_ERROR` e `subErrors` por campo do DTO.
    * `ConstraintViolationException` → **HTTP 400 (`BAD_REQUEST`)** com `MessageCode.CONSTRAINT_VIOLATION` e `subErrors`.
    * `HttpMessageNotReadableException` → **HTTP 400 (`BAD_REQUEST`)** com `MessageCode.INVALID_PAYLOAD` (JSON malformado ou Enum inválido).
    * `IllegalArgumentException` → **HTTP 400 (`BAD_REQUEST`)**.
 4. **Exceção de Concorrência Otimista no Banco (`spring.orm` / JPA):**
-   * `ObjectOptimisticLockingFailureException` → **HTTP 409 (`CONFLICT`)** com `MessageCode.OPTIMISTIC_LOCK_CONFLICT` (disparada quando duas transações concorrentes colidem no `@Version` de [`Offer`](domain/src/main/java/br/com/seudominio/foodrescue/domain/entities/Offer.java)).
+   * `ObjectOptimisticLockingFailureException` → **HTTP 409 (`CONFLICT`)** com `MessageCode.OPTIMISTIC_LOCK_CONFLICT` (disparada quando duas transações concorrentes colidem no `@Version` de [`Offer`](framework/perishrescue-domain/src/main/java/br/com/seudominio/perishrescue/domain/entities/Offer.java)).
 5. **Exceções de Segurança em Método (`@PreAuthorize`):**
    * `AccessDeniedException` → **HTTP 403 (`FORBIDDEN`)** com `MessageCode.ACCESS_DENIED`.
    * `AuthenticationException` → **HTTP 401 (`UNAUTHORIZED`)** com `MessageCode.UNAUTHORIZED`.

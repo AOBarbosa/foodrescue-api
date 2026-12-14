@@ -4,6 +4,12 @@
 > Requests que as implementaram (`#15`–`#18`) e da leitura do código-fonte correspondente.
 > Reflete o estado do projeto em **2026-09-15** (branch `develop`, commit `bbfcae3`).
 
+> [!NOTE]
+> Este é um retrato da **Fase 1**. Desde então, o projeto virou o framework **PerishRescue**, com
+> o FoodRescue como instância, e várias classes foram renomeadas (por exemplo, `Establishment` →
+> `Offerer` e `Consumer` → `Beneficiary`). Para o estado atual, veja
+> [`docs/DOCUMENTACAO_SISTEMA.md`](docs/DOCUMENTACAO_SISTEMA.md) e o [`CHANGELOG.md`](CHANGELOG.md).
+
 ## Visão Geral
 
 **FoodRescue API** é o backend de uma plataforma que conecta **estabelecimentos**

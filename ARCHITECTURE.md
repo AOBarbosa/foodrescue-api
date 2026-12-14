@@ -4,11 +4,13 @@ Foundation laid by issue #1. This document describes the conventions every
 UC issue (#2–#13) builds on — read it before adding a new entity, service,
 repository or endpoint.
 
-> **Phase 2 (in progress):** the code base is being refactored into the
-> **PerishRescue Framework**, with FoodRescue as its first instance. The
-> module layout below reflects step E1 (modules and packages only, no
-> behavior change); the kernel abstractions (hot spots, lifecycle state
-> machine) land in the next steps.
+> **Phase 2 (done):** the code base is now the **PerishRescue Framework**,
+> with FoodRescue as its first instance. Steps E1–E7 are in place: the
+> module layout, the universal actors, the lifecycle state machine and the
+> four hot spots (perishable resource, pricing, rescue rules, forecast
+> horizon). See [CHANGELOG.md](CHANGELOG.md) for what changed in each step
+> and [docs/DOCUMENTACAO_SISTEMA.md](docs/DOCUMENTACAO_SISTEMA.md) for the
+> full system documentation.
 
 ## Modules and what lives where
 

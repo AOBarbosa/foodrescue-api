@@ -1,0 +1,137 @@
+# Changelog
+
+Registro das mudanças do projeto. A documentação completa do sistema está em
+[`docs/DOCUMENTACAO_SISTEMA.md`](docs/DOCUMENTACAO_SISTEMA.md) e as convenções de código em
+[`ARCHITECTURE.md`](ARCHITECTURE.md).
+
+---
+
+## Fase 2 — Framework PerishRescue com FoodRescue como instância
+
+O código foi reorganizado em um **framework** (PerishRescue), que resolve o resgate de qualquer
+recurso perecível, e uma **instância** (FoodRescue), que o especializa para alimentos. O núcleo do
+framework não contém mais lógica específica de comida.
+
+```
+framework/
+  perishrescue-core          value objects, TimeProvider, i18n, framework de validação
+  perishrescue-domain        entidades, builders, DTOs, mappers, ciclo de vida, exceções
+  perishrescue-persistence   repositórios e changelogs Liquibase do núcleo
+  perishrescue-business      serviços, hot spots (preço, resgate, previsão), agendadores
+  perishrescue-rest          controllers, segurança JWT, tratamento de erros
+instances/
+  foodrescue                 aplicação Spring Boot executável (foodrescue.jar)
+```
+
+### E1 — Estrutura em módulos (sem mudança de comportamento)
+- Módulos movidos para `framework/perishrescue-*`; pacotes renomeados de
+  `br.com.seudominio.foodrescue.*` para `br.com.seudominio.perishrescue.*`.
+- Novo módulo `instances/foodrescue` com `FoodRescueApplication`, `application.properties` e o jar
+  executável.
+- `@EnablePerishRescue` / `PerishRescueConfiguration` registram as entidades e os repositórios do
+  framework junto com os da instância.
+- `perishrescue-rest` passou a ser uma biblioteca comum (o empacotamento foi para a instância).
+- Dockerfile atualizado; `FoodRescueApplicationTest` sobe o contexto completo da instância em H2.
+
+### E2 — Atores universais (frozen spot)
+- `Establishment` → **`Offerer`** e `Consumer` → **`Beneficiary`** em todas as camadas.
+  Rotas: `/offerers` e `/beneficiaries`. Papéis JWT: `OFFERER` e `BENEFICIARY`.
+- `Offerer` ganhou horário de funcionamento (`openingTime` antes de `closingTime`); a categoria
+  virou texto livre, validado contra `perishrescue.offerer.categories`.
+- `Beneficiary` ganhou CPF único (`document`), com validação dos dígitos verificadores.
+
+### E3 — Recurso perecível (hot spot 1)
+- `Product` → **`PerishableResource`** abstrato (herança `JOINED`, tabela `resources`), com
+  `criticalDeadline(now)` e `lifecycleStart()`.
+- Genéricos `ResourceBuilder<R>`, `ResourceTypeMapper<R, Q, D>` e
+  `AbstractResourceController<R, Q, D>` (Template Method); `ResourceService` com `register()`
+  genérico.
+- Instância: **`FoodItem`** (alergênicos, temperatura de armazenamento, sacola-surpresa), seus
+  DTOs, `FoodItemMapper` e `FoodItemController` em `/food-items`.
+
+### E4 — Ciclo de vida e fluxo de reserva (frozen spot)
+- `LifecycleStateMachine`:
+  - `OfferStatus`: `AVAILABLE`, `SOLD_OUT`, `EXPIRED`, `WITHDRAWN`
+  - `ReservationStatus`: `RESERVED`, `RESCUED`, `EXPIRED`, `CANCELLED`
+  - As entidades só mudam de estado por `transitionTo()`.
+- `OfferOrder` → **`Reservation`** (`/reservations`), com preço unitário congelado, código de
+  retirada, prazo de retirada e horário do resgate.
+- `ReservationService.reserve()` é um Template Method. Também cobre a confirmação de retirada, o
+  cancelamento (unidades voltam e ofertas esgotadas reabrem) e o `ExpirationMonitor`, que expira
+  reservas e ofertas vencidas.
+- Eventos `OfferStatusChangedEvent` e `ReservationStatusChangedEvent` a cada transição.
+
+### E5 — Precificação (hot spot 2)
+- `PricingPolicy` com o padrão `StepwiseDepreciationPolicy` (configurável por properties).
+- `PriceCalculator`: o maior desconto vence, com teto; o preço nunca sobe; o preço da reserva fica
+  congelado por beneficiário. Inclui o `RepricingScheduler`.
+- Instância: `FoodItemPricingPolicy` (75% em sacolas-surpresa; 30% a partir de 4h e 70% a partir
+  de 1h antes do fechamento).
+
+### E6 — Regras de resgate (hot spot 3)
+- Cadeia de `RescueRule` que relata todas as violações juntas, mais o `ReservationHistory`.
+- Regras reutilizáveis: `QuotaPerBeneficiaryRule`, `PickupWindowRule` e `MinimumLotRule`.
+- Instância: 3 unidades por CPF por dia e retirada dentro do horário de funcionamento.
+
+### E7 — Horizonte de previsão (hot spot 4) e monitoramento genérico
+- `ForecastHorizon` / `ForecastWindow` substituem o `app.forecast.closing-time` global. Previsão,
+  urgência de desconto e reavaliação de excedente usam a janela de cada recurso.
+- Padrão `DeadlineForecastHorizon` (até o `criticalDeadline`). Na instância,
+  **`FoodItemForecastHorizon`** prevê hora a hora até o fechamento do estabelecimento naquele dia.
+- `WeekdayHourlyAverageForecastStrategy` → **`HistoricalAverageForecastStrategy`**, que aceita
+  janelas no mesmo dia e em vários dias. O prompt do Gemini recebe a descrição do negócio e o
+  horizonte da instância.
+- Doação opcional após a exposição prioritária (`SurplusAction.DONATE`,
+  `app.surplus.donate-when-exhausted`).
+- Título e descrição do Swagger configuráveis por instância.
+
+Todos os padrões (políticas, regras, horizonte) são registrados por auto-configuration, e um bean
+da instância substitui o padrão do framework.
+
+### Correções após revisão
+- `RescueContext` ignora atributos nulos em vez de falhar com HTTP 500.
+- A linha do beneficiário é travada (`PESSIMISTIC_WRITE`) durante a reserva, para que requisições
+  concorrentes não furem a cota por CPF. Há um teste de concorrência para isso.
+- O `ExpirationMonitor` expira cada reserva e oferta na própria transação; um conflito em uma não
+  desfaz o lote inteiro.
+- Reservas seguram as unidades no estoque (liberadas ao cancelar ou expirar), então a venda no
+  balcão não vende unidades reservadas.
+- Uma retirada confirmada é registrada como venda pelo preço congelado; os indicadores e o
+  histórico de demanda passam a incluir os resgates.
+- `AbstractValidator` guarda os erros por thread em vez de uma lista compartilhada.
+- `DataIntegrityViolationException` agora devolve **HTTP 409**.
+- `GenericService` lança `EntityNotFoundException` (**HTTP 404**) em vez de
+  `IllegalArgumentException` (HTTP 400).
+
+### Documentação
+- [`docs/DOCUMENTACAO_SISTEMA.md`](docs/DOCUMENTACAO_SISTEMA.md): documentação completa do
+  framework e da instância.
+- [`docs/uml/`](docs/uml): diagramas UML (PlantUML, PNG e SVG), incluindo os hot spots.
+- [`docs/apresentacao/`](docs/apresentacao): material de apresentação.
+- [`DIAGRAMA_CLASSES.md`](DIAGRAMA_CLASSES.md) e os `diagrama_classes*.png`.
+- `seed.sh`: popula a API com dados de exemplo.
+- Os documentos escritos antes da Fase 2 (`IMPLEMENTACOES_ANDRE.md`,
+  `ANALISE_CONCORRENCIA_E_EXCECOES.md`, `TRATAMENTO_EXCECOES_E_LISTA_ERROS.md`) tiveram os links
+  atualizados para o novo layout e ganharam uma tabela de correspondência de nomes.
+
+### Banco de dados
+Os changelogs do núcleo mudaram (o master virou `perishrescue-master.xml`) e a instância acrescenta
+as tabelas de `FoodItem`. **É preciso recriar o banco:** `docker compose down -v`.
+
+### Testes
+372 testes, todos passando (`mvn test`).
+
+### Pendências conhecidas
+- **Baixa concorrente de estoque:** `PerishableResource` ainda não tem `@Version`, então duas
+  vendas no balcão ao mesmo tempo podem perder uma atualização (problema 3 em
+  [`ANALISE_CONCORRENCIA_E_EXCECOES.md`](ANALISE_CONCORRENCIA_E_EXCECOES.md)).
+- Avisos não bloqueantes: `@Temporal` obsoleto nas entidades, `spring.jpa.open-in-view` ativo por
+  padrão e senha de segurança gerada pelo Spring.
+
+---
+
+## Fase 1 — FoodRescue API
+
+Casos de uso UC01 a UC12: cadastro de estabelecimento e consumidor, produtos, estoque e validade,
+vendas, previsão de demanda, risco de desperdício, preço dinâmico com IA, ofertas de excedente,
+reserva, reavaliação de destino, destaque de ofertas prioritárias e indicadores de impacto.
