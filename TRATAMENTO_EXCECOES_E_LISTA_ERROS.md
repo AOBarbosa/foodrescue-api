@@ -195,10 +195,10 @@ A lista `subErrors` dentro de [`ApiError`](framework/perishrescue-rest/src/main/
 
 Existem **3 pontos de interceptação** de exceções no sistema, dependendo de onde o erro ocorre:
 
-### Ponto de Interceptação A: Camada `business` (Tratamento Interno de Falhas de IA)
-* **Exceção:** [`GeminiException`](framework/perishrescue-business/src/main/java/br/com/seudominio/perishrescue/business/ai/GeminiException.java)
-* **Quem lança:** [`GeminiClient`](framework/perishrescue-business/src/main/java/br/com/seudominio/perishrescue/business/ai/GeminiClient.java) quando a chave de API não está configurada, quando ocorre erro de rede/timeout (`IOException` / `InterruptedException`), quando a API do Google responde status diferente de `200` ou quando o JSON retornado pela IA é inválido.
-* **Onde e como é tratada:** Dentro da própria camada `business` (por exemplo, em [`GeminiDemandForecastStrategy.forecast`](framework/perishrescue-business/src/main/java/br/com/seudominio/perishrescue/business/forecast/GeminiDemandForecastStrategy.java)). O bloco `catch (GeminiException | IllegalArgumentException e)` intercepta o erro, registra um `LOGGER.warn(...)` e retorna imediatamente o resultado da estratégia estatística (`fallback`). **Essa exceção nunca chega à camada `rest`.**
+### Ponto de Interceptação A: Estratégia de previsão da instância (Tratamento Interno de Falhas de IA)
+* **Exceção:** [`GeminiException`](instances/foodrescue/src/main/java/br/com/seudominio/foodrescue/ai/GeminiException.java)
+* **Quem lança:** [`GeminiClient`](instances/foodrescue/src/main/java/br/com/seudominio/foodrescue/ai/GeminiClient.java) quando a chave de API não está configurada, quando ocorre erro de rede/timeout (`IOException` / `InterruptedException`), quando a API do Google responde status diferente de `200` ou quando o JSON retornado pela IA é inválido.
+* **Onde e como é tratada:** Dentro da própria estratégia de previsão da instância FoodRescue (em [`GeminiDemandForecastStrategy.forecast`](instances/foodrescue/src/main/java/br/com/seudominio/foodrescue/forecast/GeminiDemandForecastStrategy.java)). O bloco `catch (GeminiException | IllegalArgumentException e)` intercepta o erro, registra um `LOGGER.warn(...)` e retorna imediatamente o resultado da estratégia estatística (`fallback`). **Essa exceção nunca chega à camada `rest`.**
 
 ---
 

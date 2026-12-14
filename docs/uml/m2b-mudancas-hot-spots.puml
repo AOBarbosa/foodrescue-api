@@ -18,23 +18,18 @@ package "PerishRescue (framework) · perishrescue-business" as FW {
     interface PricingPolicy <<interface>> <<novo>> {
       + discountFor(context : PricingContext) : Percentage
     }
-    class StepwiseDepreciationPolicy <<novo>>
   }
 
   package "rescue (hot spot 3)" as RSC {
     interface RescueRule <<interface>> <<novo>> {
       + check(context : RescueContext) : ValidationError [0..1]
     }
-    class QuotaPerBeneficiaryRule <<novo>>
-    class PickupWindowRule <<novo>>
-    class MinimumLotRule <<novo>>
   }
 
   package "forecast (hot spot 4)" as FCT {
     interface ForecastHorizon <<interface>> <<novo>> {
       + windowFor(resource : PerishableResource, now : LocalDateTime) : ForecastWindow
     }
-    class DeadlineForecastHorizon <<novo>>
     class ForecastWindow <<dataType>> <<novo>>
     class ForecastContext <<dataType>> <<alterado>> {
       + window : ForecastWindow {antes: now, closingAt}
@@ -43,8 +38,6 @@ package "PerishRescue (framework) · perishrescue-business" as FW {
       …
     }
     interface DemandForecastStrategy <<interface>>
-    class "HistoricalAverageForecastStrategy\n{antes: WeekdayHourlyAverageForecastStrategy}" as HistoricalAverageForecastStrategy <<renomeado>>
-    class GeminiDemandForecastStrategy
   }
 
   package strategy {
@@ -72,8 +65,8 @@ package "PerishRescue (framework) · perishrescue-business" as FW {
 
   package autoconfigure {
     class PerishRescueDefaultsAutoConfiguration <<novo>> {
-      + stepwiseDepreciationPolicy(…) : PricingPolicy
-      + deadlineForecastHorizon(…) : ForecastHorizon
+      + inProcessDomainEventPublisher(…) : DomainEventPublisher
+      + systemTimeProvider() : TimeProvider
     }
   }
 
@@ -93,27 +86,34 @@ package "FoodRescue (instância)" as INST {
     + dailyQuotaPerCpf() : RescueRule
     + pickupWithinBusinessHours() : RescueRule
   }
+  class QuotaPerBeneficiaryRule <<novo>>
+  class PickupWindowRule <<novo>>
+  class FoodItemForecastHorizon <<novo>>
+  class FoodRescueStrategiesConfiguration <<novo>> {
+    + demandForecastStrategy(…) : DemandForecastStrategy
+    + riskCalculator() : RiskCalculator
+    + discountRecommendationStrategy(…) : DiscountRecommendationStrategy
+    + surplusDestinationStrategy(…) : SurplusDestinationStrategy
+  }
+  class "HistoricalAverageForecastStrategy\n{antes: WeekdayHourlyAverageForecastStrategy, no business}" as HistoricalAverageForecastStrategy <<renomeado>>
+  class "GeminiDemandForecastStrategy\n{antes: no business}" as GeminiDemandForecastStrategy <<alterado>>
 }
 
 ' hot spot 2
 PriceCalculator "0..*" --> "-pricingPolicy\n1" PricingPolicy
-PricingPolicy <|.. StepwiseDepreciationPolicy
 PricingPolicy <|.. FoodItemPricingPolicy
 ' hot spot 3
 RescueRule <|.. QuotaPerBeneficiaryRule
 RescueRule <|.. PickupWindowRule
-RescueRule <|.. MinimumLotRule
 FoodRescueRulesConfiguration ..> QuotaPerBeneficiaryRule : <<instantiate>>
 FoodRescueRulesConfiguration ..> PickupWindowRule : <<instantiate>>
 ' hot spot 4
-ForecastHorizon <|.. DeadlineForecastHorizon
+ForecastHorizon <|.. FoodItemForecastHorizon
 ForecastHorizon ..> ForecastWindow : <<instantiate>>
 DemandForecastStrategy <|.. HistoricalAverageForecastStrategy
 DemandForecastStrategy <|.. GeminiDemandForecastStrategy
 DemandForecastStrategy ..> ForecastContext : <<use>>
-' padroes
-PerishRescueDefaultsAutoConfiguration ..> StepwiseDepreciationPolicy : <<instantiate>>
-PerishRescueDefaultsAutoConfiguration ..> DeadlineForecastHorizon : <<instantiate>>
+FoodRescueStrategiesConfiguration ..> GeminiDemandForecastStrategy : <<instantiate>>
 ' eventos
 DomainEventPublisher ..> OfferStatusChangedEvent : <<use>>
 DomainEventPublisher ..> ReservationStatusChangedEvent : <<use>>
@@ -127,9 +127,11 @@ note right of ForecastContext
 end note
 
 note right of PerishRescueDefaultsAutoConfiguration
-  Padrão só é criado se a instância
-  não declarar o próprio bean
-  (@ConditionalOnMissingBean).
+  Só padrões de infraestrutura (relógio e
+  eventos), criados se a instância não declarar
+  o próprio bean (@ConditionalOnMissingBean).
+  Os hot spots não têm padrão no framework:
+  toda implementação fica na instância.
 end note
 
 @enduml
