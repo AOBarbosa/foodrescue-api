@@ -35,7 +35,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
@@ -317,7 +316,7 @@ public class AiRecommendationService extends GenericService<AiRecommendation, Di
 
         ForecastWindow window = forecastHorizon.windowFor(resource, now);
         boolean closeToTheEnd = !window.isOver()
-                && window.remaining().compareTo(Duration.of(reassessmentWindow, window.granularity())) < 0;
+                && window.remaining().compareTo(window.lengthOf(reassessmentWindow)) < 0;
         if (!closeToTheEnd) {
             return Optional.empty();
         }

@@ -72,12 +72,24 @@ public record ForecastWindow(LocalDateTime from, LocalDateTime until, ChronoUnit
     }
 
     /**
+     * The length of {@code amount} {@link #granularity} units. Works for units
+     * with an estimated length too (weeks, months), which {@link Duration#of}
+     * rejects.
+     *
+     * @param amount how many units
+     * @return the length of that many units
+     */
+    public Duration lengthOf(long amount) {
+        return granularity.getDuration().multipliedBy(amount);
+    }
+
+    /**
      * Whether at most {@code amount} {@link #granularity} units are left.
      *
      * @param amount the threshold, in the window's unit
      * @return {@code true} if the remaining time is within the threshold
      */
     public boolean isWithin(long amount) {
-        return remaining().compareTo(Duration.of(amount, granularity)) <= 0;
+        return remaining().compareTo(lengthOf(amount)) <= 0;
     }
 }
