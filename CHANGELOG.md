@@ -6,6 +6,36 @@ Registro das mudanças do projeto. A documentação completa do sistema está em
 
 ---
 
+## Fase 3 — Novas instâncias
+
+### FloRescue (floricultura)
+
+Segunda instância do framework, em `instances/florescue` (pacote `br.com.seudominio.florescue`,
+rota `/flowers`, porta 8081, banco próprio `florescue-db` na porta 5434). Resgata flores de corte,
+plantas em vaso e arranjos antes de murcharem. Nenhuma linha do framework mudou.
+
+- **Recurso:** `FlowerItem` (espécie, tipo, data de corte, vida em vaso). A vida começa no corte e o
+  prazo crítico é o fechamento da loja no último dia da vida em vaso.
+- **Preço:** `FlowerPricingPolicy`, com desconto pela fração da vida em vaso já consumida (20%, 40%
+  e 60%) e 50% no dia seguinte a datas comemorativas (`FlowerHolidays`). Vale o maior.
+- **Regras:** `BunchSizeRule` (maços de 5 hastes), `PickupBeforeClosingRule` (flor de corte
+  reservada até 1h antes do fechamento) e `BusinessHoursRule`.
+- **Horizonte:** `FlowerForecastHorizon`, dia a dia até o fim da vida em vaso.
+- **Estratégias:** `DailyAverageForecastStrategy`, `SurplusShareRiskCalculator`,
+  `VaseLifeDiscountStrategy` e `DonateFirstStrategy` (o excedente vai para doação, sem a fase de
+  destaque prioritário).
+- **Configuração:** `FloRescueProperties` (`florescue.*`).
+- **Banco:** changelog `0001-create-flower-item-tables.xml` (`flower_items` e `flower_items_aud`).
+  Conferido subindo a aplicação com Liquibase e `ddl-auto=validate` em H2 no modo PostgreSQL.
+- **Testes:** 41 novos (entidade, datas comemorativas, preço, regras, horizonte, estratégias,
+  contexto, controller e fluxo de reserva ponta a ponta). O projeto passa a ter 411 testes, todos
+  passando.
+
+Detalhes e comparação com o FoodRescue: seção 14.1 de
+[`docs/DOCUMENTACAO_SISTEMA.md`](docs/DOCUMENTACAO_SISTEMA.md).
+
+---
+
 ## Fase 2 — Framework PerishRescue com FoodRescue como instância
 
 O código foi reorganizado em um **framework** (PerishRescue), que resolve o resgate de qualquer

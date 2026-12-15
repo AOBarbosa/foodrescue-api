@@ -53,7 +53,7 @@ Quatro tarefas, antes das instâncias. A 1.1 muda a forma de declarar os hot spo
 
 | # | Tarefa | Responsável | Status |
 | --- | --- | --- | --- |
-| 1.1 | Hot spots sem implementação padrão (E8), no lugar do Composite | Clovis | Feita na branch `refactor/e1-estrutura-framework`, falta o PR para a `develop` |
+| 1.1 | Hot spots sem implementação padrão (E8), no lugar do Composite | Clovis | Concluída (PR #30) |
 | 1.2 | `@Version` no estoque | Clovis | Não iniciada |
 | 1.3 | Reescrever o `seed.sh` para o esquema atual | Clovis | Não iniciada |
 | 1.4 | Atualizar diagramas e documentação dos hot spots | Clovis | Feita junto com a 1.1 |
@@ -105,6 +105,8 @@ Para a apresentação contar, cada instância precisa **variar os quatro hot spo
 Para as duas instâncias rodarem lado a lado, cada uma usa um banco próprio no `docker-compose.yml` (`florescue`, `pharmarescue`) e uma porta própria.
 
 ## Instância Floricultura (André)
+
+**Status:** implementada na branch `feat/instancia-floricultura` (41 testes). Ver a seção 14.1 de `docs/DOCUMENTACAO_SISTEMA.md` para o que foi feito; as diferenças em relação à proposta abaixo são a fração da vida em vaso no preço e a `PickupBeforeClosingRule` no lugar da `SameDayPickupRule`.
 
 O **FloRescue** resgata flores e plantas antes de murcharem. A diferença principal para o FoodRescue é a escala de tempo: a flor perde valor **por dia desde o corte**, e não por hora até o fechamento. Módulo `instances/florescue`, rota `/flowers`.
 
