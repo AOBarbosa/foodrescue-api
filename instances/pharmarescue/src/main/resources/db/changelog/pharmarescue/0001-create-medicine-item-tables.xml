@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+    http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.20.xsd">
+
+    <!-- MedicineItem extends PerishableResource with JOINED inheritance:
+         medicine_items holds only the medicine-specific columns and its primary
+         key is also a foreign key to resources(id). -->
+    <changeSet id="pharmarescue-0001-1-create-medicine-items-table" author="clovis.medeiros">
+        <createTable tableName="medicine_items">
+            <column name="id" type="BIGINT">
+                <constraints primaryKey="true" primaryKeyName="medicine_items_pkey" nullable="false"
+                             foreignKeyName="fk_medicine_items_resource" references="resources(id)"/>
+            </column>
+            <column name="active_ingredient" type="VARCHAR(150)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="batch_number" type="VARCHAR(50)">
+                <constraints nullable="false"/>
+            </column>
+            <!-- the last day of the expiry month printed on the box -->
+            <column name="batch_expiry" type="DATE">
+                <constraints nullable="false"/>
+            </column>
+            <column name="stripe" type="VARCHAR(10)">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <!-- Controlled medicines (BLACK) are refused by the application; the
+             database still accepts the value so the enum maps one to one. -->
+        <sql>
+            ALTER TABLE medicine_items ADD CONSTRAINT medicine_items_stripe_check
+                CHECK (stripe IN ('FREE', 'RED', 'BLACK'));
+        </sql>
+    </changeSet>
+
+    <!-- Envers audit table: one row per revision of a medicine item (the shared
+         part lives in resources_aud) and references resources_aud(rev, id). -->
+    <changeSet id="pharmarescue-0001-2-create-medicine-items-aud-table" author="clovis.medeiros">
+        <createTable tableName="medicine_items_aud">
+            <column name="rev" type="INT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="id" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="active_ingredient" type="VARCHAR(150)"/>
+            <column name="batch_number" type="VARCHAR(50)"/>
+            <column name="batch_expiry" type="DATE"/>
+            <column name="stripe" type="VARCHAR(10)"/>
+        </createTable>
+        <addPrimaryKey tableName="medicine_items_aud" columnNames="rev, id" constraintName="medicine_items_aud_pkey"/>
+        <addForeignKeyConstraint baseTableName="medicine_items_aud" baseColumnNames="rev, id"
+                                 referencedTableName="resources_aud" referencedColumnNames="rev, id"
+                                 constraintName="fk_medicine_items_aud_resources_aud"/>
+    </changeSet>
+
+</databaseChangeLog>

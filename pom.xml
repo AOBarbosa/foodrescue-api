@@ -27,6 +27,7 @@
         <module>framework/perishrescue-rest</module>
         <module>instances/foodrescue</module>
         <module>instances/florescue</module>
+        <module>instances/pharmarescue</module>
     </modules>
 
     <properties>

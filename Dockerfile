@@ -12,6 +12,7 @@ COPY framework/perishrescue-rest/pom.xml framework/perishrescue-rest/
 COPY instances/foodrescue/pom.xml instances/foodrescue/
 # O pom raiz lista todas as instancias: o Maven exige o pom de cada uma, mesmo buildando so o FoodRescue
 COPY instances/florescue/pom.xml instances/florescue/
+COPY instances/pharmarescue/pom.xml instances/pharmarescue/
 RUN mvn -B -q -pl instances/foodrescue -am dependency:go-offline
 
 # Copia o restante do codigo e builda o jar da instancia FoodRescue

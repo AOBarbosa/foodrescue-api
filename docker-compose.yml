@@ -53,6 +53,27 @@ services:
       timeout: 5s
       retries: 10
 
+  # PharmaRescue (instance 3) keeps its own database too, so the three instances can run side by side.
+  # Run the API locally: mvn -f instances/pharmarescue spring-boot:run (port 8082).
+  pharmarescue-db:
+    image: postgres:16-alpine
+    container_name: pharmarescue-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: pharmarescue
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5435:5432"
+    volumes:
+      - pharmarescue-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d pharmarescue"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
 volumes:
   foodrescue-db-data:
   florescue-db-data:
+  pharmarescue-db-data:
