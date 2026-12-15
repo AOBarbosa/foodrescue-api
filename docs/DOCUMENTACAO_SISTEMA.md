@@ -72,9 +72,9 @@ flowchart LR
 | `perishrescue-core` | `Money`, `Percentage`, `TimeProvider`/`SystemTimeProvider`, `MessageUtils`, `Validator<T>`, `AbstractValidator<T>`, `BusinessOperation`, `ValidationError`, `ValidationException` |
 | `perishrescue-domain` | `AbstractEntity`, `Offerer`, `Beneficiary`, `PerishableResource`, `Offer`, `Reservation`, `Sale`, `DemandForecast`, `AiRecommendation`; enums; DTOs; mappers; builders; `LifecycleState`/`LifecycleStateMachine`; exceções de domínio |
 | `perishrescue-persistence` | `GenericRepository<T>` e um repositório por agregado; changelogs `0001`–`0011` |
-| `perishrescue-business` | `GenericService<E,D>` e serviços por agregado; `PriceCalculator`; regras de resgate; previsão; risco; estratégias de desconto/destino; eventos; agendadores; validadores; cliente Gemini |
+| `perishrescue-business` | `GenericService<E,D>` e serviços por agregado; `PriceCalculator`; regras de resgate; previsão; risco; estratégias de desconto/destino (só as interfaces); eventos; agendadores; validadores; `PerishRescueProperties` |
 | `perishrescue-rest` | Controllers, `ApiResponse`/`ApiError`, `RestExceptionHandler`, `SecurityConfig`, JWT, `OpenApiConfig`, `EnablePerishRescue` |
-| `foodrescue` | `FoodRescueApplication`, `FoodItem`, `FoodItemPricingPolicy`, `FoodRescueRulesConfiguration`, `FoodItemController`, changelog próprio, `application.properties` |
+| `foodrescue` | `FoodRescueApplication`, `FoodItem`, implementação de **todos** os hot spots (`FoodItemPricingPolicy`, `FoodRescueRulesConfiguration` + regras, `FoodItemForecastHorizon`, estratégias de previsão/risco/desconto/destino em `FoodRescueStrategiesConfiguration`, cliente Gemini), `FoodRescueProperties`, `FoodItemController`, changelog próprio, `application.properties` |
 
 Regra: código do framework **nunca** importa de `instances/`.
 
@@ -109,27 +109,32 @@ public class PerishRescueConfiguration { ... }
   `@EntityScan`/`@EnableJpaRepositories` na instância: eles *substituem* os pacotes);
 - liga o `@Scheduled`.
 
-### Como um padrão é sobrescrito
+### Hot spots sem implementação padrão
 
-`PerishRescueDefaultsAutoConfiguration` (registrada em
-`META-INF/spring/...AutoConfiguration.imports` e excluída do scan do kernel) declara os
-beans padrão com `@ConditionalOnMissingBean`. Como auto-configurações são avaliadas depois
-dos beans da instância, **a instância sobrescreve um padrão apenas declarando seu próprio
-bean**:
+O framework **não traz implementação padrão de nenhum hot spot**: `PricingPolicy`,
+`RescueRule`, `ForecastHorizon`, `DemandForecastStrategy`, `RiskCalculator`,
+`DiscountRecommendationStrategy` e `SurplusDestinationStrategy` são interfaces que **cada
+instância implementa** e declara como bean. Se faltar alguma (exceto `RescueRule`, que é uma
+lista e pode ficar vazia), a aplicação não sobe e o Spring indica qual bean falta.
+
+Os únicos padrões do kernel são de **infraestrutura**: o relógio (`TimeProvider` →
+`SystemTimeProvider`) e o publicador de eventos (`DomainEventPublisher` →
+`InProcessDomainEventPublisher`). Eles ficam em `PerishRescueDefaultsAutoConfiguration`
+(registrada em `META-INF/spring/...AutoConfiguration.imports` e excluída do scan do kernel)
+com `@ConditionalOnMissingBean`; como auto-configurações são avaliadas depois dos beans da
+instância, ela troca um desses padrões apenas declarando seu próprio bean:
 
 ```java
 @Bean
-@ConditionalOnMissingBean(PricingPolicy.class)
-public PricingPolicy stepwiseDepreciationPolicy(
-        @Value("${perishrescue.pricing.reference:UNTIL_DEADLINE}") TimeReference reference,
-        @Value("${perishrescue.pricing.unit:HOURS}") ChronoUnit unit,
-        @Value("${perishrescue.pricing.steps:}") String steps) { ... }
-
-@Bean
-@ConditionalOnMissingBean(ForecastHorizon.class)
-public ForecastHorizon deadlineForecastHorizon(
-        @Value("${perishrescue.forecast.granularity:HOURS}") ChronoUnit granularity) { ... }
+@ConditionalOnMissingBean(TimeProvider.class)
+public TimeProvider systemTimeProvider() {
+    return new SystemTimeProvider();
+}
 ```
+
+Na FoodRescue, as estratégias são declaradas em `FoodRescueStrategiesConfiguration` e
+configuradas por `FoodRescueProperties` (`foodrescue.*`); as configurações do kernel ficam em
+`PerishRescueProperties` (`perishrescue.*`).
 
 ## 4. Modelo de domínio (diagrama de classes)
 
@@ -328,16 +333,20 @@ private Money policyPrice(PricingContext ctx) {
 Regras do kernel: o desconto da política é limitado a `max-discount`; vale **o menor
 preço** entre a política e o preço pedido; e o repricing **nunca aumenta** um preço.
 
-- **Padrão do framework:** `StepwiseDepreciationPolicy` — degraus `limite:percentual`
-  (ex.: `4:30,1:70`), referência `UNTIL_DEADLINE` (tempo restante até `criticalDeadline`) ou
-  `SINCE_START` (tempo desde `lifecycleStart`). Sem degraus = sem desconto.
+- **Framework:** nenhuma política padrão; a instância é obrigada a declarar a sua.
 - **FoodRescue** (`FoodItemPricingPolicy`): sacola surpresa = **75%**; demais itens =
-  **30%** quando faltam ≤ 4 h para o fechamento e **70%** quando faltam ≤ 1 h.
+  **30%** quando faltam ≤ 4 h para o prazo crítico (o fechamento, ou a validade se vier antes)
+  e **70%** quando faltam ≤ 1 h. A política calcula tudo sozinha, sem delegar a outra política:
 
 ```java
 public Percentage discountFor(PricingContext context) {
-    if (context.resource() instanceof FoodItem item && item.isSurpriseBag()) return SURPRISE_BAG_DISCOUNT; // 75
-    return hoursUntilClosing.discountFor(context);   // Stepwise {4h:30%, 1h:70%}
+    if (Hibernate.unproxy(context.resource()) instanceof FoodItem item && item.isSurpriseBag()) {
+        return SURPRISE_BAG_DISCOUNT;                                   // 75%
+    }
+    Duration remaining = Duration.between(context.now(), context.resource().criticalDeadline(context.now()));
+    if (remaining.compareTo(LAST_HOUR) <= 0)  return LAST_HOUR_DISCOUNT;  // 70%
+    if (remaining.compareTo(LAST_HOURS) <= 0) return LAST_HOURS_DISCOUNT; // 30%
+    return NO_DISCOUNT;
 }
 ```
 
@@ -351,9 +360,9 @@ public interface RescueRule {
 ```
 
 **Todo bean `RescueRule` é verificado** em cada reserva e **todas as violações são reunidas**
-em uma única resposta 422. Regras reutilizáveis do kernel: `QuotaPerBeneficiaryRule`
-(unidades por beneficiário por dia), `PickupWindowRule` (horário de funcionamento) e
-`MinimumLotRule` (lote mínimo). A FoodRescue as liga em `FoodRescueRulesConfiguration`:
+em uma única resposta 422. O kernel não traz regras prontas: a FoodRescue implementa as suas,
+`QuotaPerBeneficiaryRule` (unidades por beneficiário por dia) e `PickupWindowRule` (horário
+de funcionamento), e as liga em `FoodRescueRulesConfiguration`:
 
 ```java
 @Bean public RescueRule dailyQuotaPerCpf()          { return new QuotaPerBeneficiaryRule(3); }
@@ -371,16 +380,16 @@ public interface ForecastHorizon {
 }
 ```
 
-Padrão: `DeadlineForecastHorizon` → janela de *agora* até `criticalDeadline` na granularidade
-configurada (`HOURS`). Para o `FoodItem`, isso significa "até o fechamento do estabelecimento".
-A janela (`ForecastWindow`) é usada pela previsão, pela recomendação de desconto e pela
-reavaliação do excedente.
+Sem padrão no framework. Na FoodRescue, `FoodItemForecastHorizon` → janela de *agora* até o
+fechamento do estabelecimento hoje, em horas. A janela (`ForecastWindow`) é usada pela
+previsão, pela recomendação de desconto e pela reavaliação do excedente.
 
-Estratégias plugáveis relacionadas:
+Estratégias plugáveis relacionadas (interfaces no framework, implementações na FoodRescue,
+declaradas em `FoodRescueStrategiesConfiguration`):
 
-| Interface | Implementações | Observação |
+| Interface | Implementação na FoodRescue | Observação |
 |---|---|---|
-| `DemandForecastStrategy` | `HistoricalAverageForecastStrategy` (padrão), `GeminiDemandForecastStrategy` (`@Primary` quando `app.forecast.provider=gemini`) | Gemini sempre calcula a média histórica primeiro e **cai para ela** se a IA não estiver configurada, falhar ou a janela já tiver acabado |
+| `DemandForecastStrategy` | `GeminiDemandForecastStrategy` com `HistoricalAverageForecastStrategy` de reserva (só a histórica com `foodrescue.forecast.provider=historical`) | Gemini sempre calcula a média histórica primeiro e **cai para ela** se a IA não estiver configurada, falhar ou a janela já tiver acabado |
 | `RiskCalculator` | `SurplusRatioRiskCalculator` | risco = (estoque − previsto) / estoque × 100 |
 | `DiscountRecommendationStrategy` | `RiskWeightedDiscountStrategy` | desconto sugerido (§7.5) |
 | `SurplusDestinationStrategy` | `DiscountThenPriorityStrategy` | próximo passo para excedente persistente (§7.6) |
@@ -467,8 +476,8 @@ histórico de demanda e os indicadores.
 
 `POST /resources/{id}/demand-forecast` → `DemandForecastService.predictDemand`:
 
-1. busca as vendas das últimas `app.forecast.lookback-weeks` (4) semanas até o início de hoje;
-2. se houver menos de `app.forecast.min-sales` (5) vendas → 422 ("insufficient sales history");
+1. busca as vendas das últimas `perishrescue.forecast.lookback-weeks` (4) semanas até o início de hoje;
+2. se houver menos de `perishrescue.forecast.min-sales` (5) vendas → 422 ("insufficient sales history");
 3. obtém a janela do `ForecastHorizon`; monta o `ForecastContext`;
 4. chama a `DemandForecastStrategy` e persiste o `DemandForecast`.
 
@@ -482,7 +491,7 @@ dias (`daily-average`) usa média diária × dias restantes. O resultado nunca e
 ```java
 int surplus = riskCalculator.expectedSurplus(stock, predicted);
 Percentage risk = riskCalculator.calculate(stock, predicted);   // surplus / stock * 100
-boolean atRisk = risk.value().compareTo(threshold.value()) > 0; // app.waste-risk.threshold (70)
+boolean atRisk = risk.value().compareTo(threshold.value()) > 0; // perishrescue.waste-risk.threshold (70)
 ```
 
 A lista vem ordenada do maior risco para o menor, com filtro opcional de "somente em risco".
@@ -491,7 +500,7 @@ A lista vem ordenada do maior risco para o menor, com filtro opcional de "soment
 
 `POST /resources/{id}/discount-recommendations` → `AiRecommendationService.recommendDiscount`:
 exige que o item esteja **em risco**, que não exista outra recomendação `PENDING` válida
-(recomendações expiram após `app.discount.recommendation-ttl-hours` = 24 h) e usa a
+(recomendações expiram após `perishrescue.recommendation.ttl-hours` = 24 h) e usa a
 `RiskWeightedDiscountStrategy`:
 
 ```java
@@ -514,12 +523,12 @@ Ao responder, publica `DiscountRecommendationRespondedEvent`; o `DiscountAccepte
 ### 7.6 Excedente persistente (reavaliação)
 
 O `RiskReassessmentScheduler` (a cada 15 min) chama `reassessSurplusDestination()`. Para cada
-cadeia de recomendações do dia, perto do fim da janela (`app.surplus.window` = 3 h), sem
+cadeia de recomendações do dia, perto do fim da janela (`perishrescue.surplus.window` = 3 h), sem
 recomendação pendente, com estoque, após o *cooldown* (60 min) e ainda em risco, a
 `DiscountThenPriorityStrategy` decide o próximo passo:
 
 ```java
-BigDecimal headroom = maxDiscount.subtract(currentDiscount);          // teto app.discount.max-percentage (60)
+BigDecimal headroom = maxDiscount.subtract(currentDiscount);          // teto foodrescue.recommendation.max-discount (60)
 if (headroom.signum() <= 0) {                                         // desconto esgotado
     boolean alreadyPrioritized = previousType == SURPLUS_DESTINATION;
     return donateWhenExhausted && alreadyPrioritized ? donate() : prioritize();
@@ -528,7 +537,7 @@ return additionalDiscount(min(current + step(10), maxDiscount));      // +10 p.p
 ```
 
 Ou seja: **desconto adicional → destacar como oferta prioritária → (opcional) doar**
-(`app.surplus.donate-when-exhausted`). Cada passo vira uma nova `AiRecommendation` ligada à
+(`foodrescue.surplus.donate-when-exhausted`). Cada passo vira uma nova `AiRecommendation` ligada à
 anterior por `previousRecommendationId`; `GET /resources/{id}/recommendation-chain` lista a
 cadeia do dia.
 
@@ -625,7 +634,7 @@ são registradas em log, sem desfazer a resposta já confirmada.
 |---|---|---|
 | `ExpirationMonitor` | 60 s (`perishrescue.lifecycle.check-interval-ms`) | expira reservas e ofertas vencidas, cada uma em transação própria (uma falha não impede as demais) |
 | `RepricingScheduler` | 5 min (`perishrescue.pricing.repricing-interval-ms`) | reaplica a política de preço às ofertas abertas |
-| `RiskReassessmentScheduler` | 15 min (`app.surplus.reassessment-interval-ms`) | reavalia o destino do excedente |
+| `RiskReassessmentScheduler` | 15 min (`perishrescue.surplus.reassessment-interval-ms`) | reavalia o destino do excedente |
 
 ## 9. Camadas: persistência, serviços, validação
 
@@ -745,23 +754,26 @@ são variáveis de ambiente com padrão; segredos locais vêm de `.env`, ver `.e
 |---|---|---|
 | `spring.datasource.*` | `localhost:5433/foodrescue` | PostgreSQL |
 | `spring.jpa.hibernate.ddl-auto` | `validate` | o esquema é gerido só pelo Liquibase |
-| `app.security.jwt.secret` / `expiration-ms` | — / `3600000` | **trocar o segredo em produção** |
-| `perishrescue.pricing.max-discount` | `90` | teto de desconto de qualquer política (%) |
-| `perishrescue.pricing.reference/unit/steps` | `UNTIL_DEADLINE`/`HOURS`/vazio | política padrão (sobrescrita na FoodRescue) |
+| `perishrescue.security.jwt.secret` / `expiration-ms` | — / `3600000` | **trocar o segredo em produção** (sem segredo a aplicação não sobe) |
+| `perishrescue.pricing.max-discount` | `90` | teto de desconto da política da instância (%) |
 | `perishrescue.pricing.repricing-interval-ms` | `300000` | período do repricing |
 | `perishrescue.reservation.pickup-tolerance-minutes` | `120` | espera pela retirada |
 | `perishrescue.lifecycle.check-interval-ms` | `60000` | período da expiração |
-| `perishrescue.forecast.granularity` | `HOURS` | unidade da janela de previsão |
-| `perishrescue.forecast.business-description` | — | como o negócio é descrito no prompt da IA |
+| `perishrescue.forecast.business-description` | — | como o negócio é descrito à estratégia de previsão |
+| `perishrescue.forecast.min-sales` / `lookback-weeks` | `5` / `4` | elegibilidade e histórico |
+| `perishrescue.waste-risk.threshold` | `70` | % acima do qual há risco |
+| `perishrescue.recommendation.ttl-hours` | `24` | validade de uma recomendação |
+| `perishrescue.surplus.window/cooldown-minutes/reassessment-interval-ms` | `3`/`60`/`900000` | reavaliação do excedente |
 | `perishrescue.offerer.categories` | `BAKERY,RESTAURANT,MARKET,SNACK_BAR` | categorias aceitas (vazio = qualquer) |
 | `perishrescue.api.title/description` | — | título do Swagger |
-| `app.forecast.provider` | `gemini` | `gemini` ou média histórica |
-| `app.forecast.min-sales` / `lookback-weeks` | `5` / `4` | elegibilidade e histórico |
-| `app.waste-risk.threshold` | `70` | % acima do qual há risco |
-| `app.discount.risk-factor/urgency-bonus/urgent-remaining/max-percentage/recommendation-ttl-hours` | `0.6`/`15`/`4`/`60`/`24` | recomendação de desconto |
-| `app.surplus.discount-step/window/cooldown-minutes/reassessment-interval-ms` | `10`/`3`/`60`/`900000` | reavaliação do excedente |
-| `app.surplus.donate-when-exhausted` | `false` | permite sugerir doação |
-| `app.ai.gemini.api-key/model/base-url/timeout-seconds` | —/`gemini-3.8-flash`/…/`15` | cliente Gemini |
+| `foodrescue.forecast.provider` | `gemini` | `gemini` (com a média histórica de reserva) ou `historical` |
+| `foodrescue.gemini.api-key/model/base-url/timeout-seconds` | —/`gemini-3.8-flash`/…/`15` | cliente Gemini da FoodRescue |
+| `foodrescue.recommendation.risk-factor/urgency-bonus/urgent-hours/max-discount` | `0.6`/`15`/`4`/`60` | recomendação de desconto da FoodRescue |
+| `foodrescue.surplus.discount-step` / `donate-when-exhausted` | `10` / `false` | destino do excedente da FoodRescue |
+
+As chaves `perishrescue.*` configuram o kernel (`PerishRescueProperties`,
+`PerishRescueWebProperties`); as `foodrescue.*` configuram as implementações dos hot spots da
+própria instância (`FoodRescueProperties`).
 
 ## 12. Banco de dados e auditoria
 
@@ -809,10 +821,12 @@ PR para `main`/`develop`.
 1. Novo módulo em `instances/<nome>` com `@SpringBootApplication @EnablePerishRescue`.
 2. Subclasse de `PerishableResource` (+ DTOs, `ResourceTypeMapper`, controller que estende
    `AbstractResourceController`, changelog com `_aud`).
-3. Opcional: bean `PricingPolicy` próprio (hot spot 2).
-4. Opcional: beans `RescueRule` (hot spot 3), reutilizando `QuotaPerBeneficiaryRule`,
-   `PickupWindowRule`, `MinimumLotRule` ou criando novas.
-5. Opcional: bean `ForecastHorizon` próprio (hot spot 4) e `perishrescue.forecast.*`.
+3. **Obrigatório**: bean `PricingPolicy` (hot spot 2).
+4. Beans `RescueRule` (hot spot 3) com as regras da instância; nenhuma = sem restrição além
+   das invariantes do kernel.
+5. **Obrigatório**: beans `ForecastHorizon` e `DemandForecastStrategy` (hot spot 4), e
+   `RiskCalculator`, `DiscountRecommendationStrategy` e `SurplusDestinationStrategy` (fluxo
+   de risco). O framework não traz implementação padrão de nenhum deles.
 6. `application.properties` com `spring.liquibase.change-log` apontando para o master da
    instância, que inclui o master do kernel.
 7. Reagir a eventos de domínio (`@TransactionalEventListener`) para comportamento extra, sem

@@ -1,8 +1,9 @@
 package br.com.seudominio.perishrescue.business.forecast;
 
+import br.com.seudominio.perishrescue.business.autoconfigure.PerishRescueProperties;
 import br.com.seudominio.perishrescue.domain.entities.Sale;
 
-import org.springframework.beans.factory.annotation.Value;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
@@ -10,7 +11,7 @@ import java.util.List;
 /**
  * Decides whether a resource has enough sales history to be forecast (UC05).
  * The minimum number of past sales is configurable through
- * {@code app.forecast.min-sales} (defaults to 5).
+ * {@code perishrescue.forecast.min-sales} (defaults to 5).
  *
  * @author Andre Barbosa
  * @since 1.0.0
@@ -25,8 +26,18 @@ public class ForecastEligibilityChecker {
      *
      * @param minimumSales the minimum number of past sales required to forecast
      */
-    public ForecastEligibilityChecker(@Value("${app.forecast.min-sales:5}") int minimumSales) {
+    public ForecastEligibilityChecker(int minimumSales) {
         this.minimumSales = minimumSales;
+    }
+
+    /**
+     * Constructor used by Spring: the minimum comes from {@code perishrescue.forecast.min-sales}.
+     *
+     * @param properties the kernel's settings
+     */
+    @Autowired
+    public ForecastEligibilityChecker(PerishRescueProperties properties) {
+        this(properties.getForecast().getMinSales());
     }
 
     /**

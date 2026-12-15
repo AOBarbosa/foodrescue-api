@@ -672,8 +672,8 @@ controller em vez de um serviço dedicado, como já acontece para `Establishment
 | `sub` (subject) | `id` da entidade (`String.valueOf(id)`) | — |
 | claim `role` | `"ESTABLISHMENT"` ou `"CONSUMER"` (`UserRole.name()`) | — |
 | `iat` | agora | — |
-| `exp` | agora + expiração | `app.security.jwt.expiration-ms` (env `JWT_EXPIRATION_MS`, default `3600000` = 1h) |
-| assinatura | HMAC-SHA256 | `app.security.jwt.secret` (env `JWT_SECRET`, default **inseguro** `change-this-secret-to-a-random-32-byte-value` — precisa ser sobrescrito fora de dev) |
+| `exp` | agora + expiração | `perishrescue.security.jwt.expiration-ms` (env `JWT_EXPIRATION_MS`, default `3600000` = 1h) |
+| assinatura | HMAC-SHA256 | `perishrescue.security.jwt.secret` (env `JWT_SECRET`, default **inseguro** `change-this-secret-to-a-random-32-byte-value` — precisa ser sobrescrito fora de dev) |
 
 O token não carrega mais nada além disso — nem email, nem nome, nem permissões granulares:
 qualquer dado adicional exigiria uma consulta ao banco, o que este design evita de propósito

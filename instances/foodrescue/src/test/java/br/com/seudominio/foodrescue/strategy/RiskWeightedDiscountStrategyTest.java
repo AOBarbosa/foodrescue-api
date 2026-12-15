@@ -1,10 +1,12 @@
-package br.com.seudominio.perishrescue.business.strategy;
+package br.com.seudominio.foodrescue.strategy;
 
-import static org.assertj.core.api.Assertions.assertThat;
-
+import br.com.seudominio.perishrescue.business.forecast.ForecastWindow;
+import br.com.seudominio.perishrescue.business.strategy.DiscountContext;
 import br.com.seudominio.perishrescue.core.percentage.Percentage;
 
 import org.junit.jupiter.api.Test;
+
+import static org.assertj.core.api.Assertions.assertThat;
 
 class RiskWeightedDiscountStrategyTest {
 

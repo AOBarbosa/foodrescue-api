@@ -1,11 +1,13 @@
 package br.com.seudominio.perishrescue.rest.security;
 
+import br.com.seudominio.perishrescue.rest.boot.PerishRescueWebProperties;
+
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
 
-import org.springframework.beans.factory.annotation.Value;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import javax.crypto.SecretKey;
@@ -37,11 +39,19 @@ public class JwtTokenProvider {
      * @param secret       the HMAC signing secret (at least 32 bytes for HS256)
      * @param expirationMs how long, in milliseconds, an issued token stays valid
      */
-    public JwtTokenProvider(
-            @Value("${app.security.jwt.secret}") String secret,
-            @Value("${app.security.jwt.expiration-ms}") long expirationMs) {
+    public JwtTokenProvider(String secret, long expirationMs) {
         this.key = Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
         this.expirationMs = expirationMs;
+    }
+
+    /**
+     * Constructor used by Spring: configured by {@code perishrescue.security.jwt.*}.
+     *
+     * @param properties the web layer's settings
+     */
+    @Autowired
+    public JwtTokenProvider(PerishRescueWebProperties properties) {
+        this(properties.getSecurity().getJwt().getSecret(), properties.getSecurity().getJwt().getExpirationMs());
     }
 
     /**

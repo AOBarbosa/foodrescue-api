@@ -1,67 +1,74 @@
 # Plano de finalização do PerishRescue
 
-14/12/2026 · André Barbosa
+14/12/2026 · André Barbosa · revisado em 14/12/2026 por Clovis (decisão sobre os padrões dos hot spots)
 
-> Cópia do documento [Plano de finalização do PerishRescue](https://claude.ai/artifact/AYVSSv5PQSjjFbS3ncuZ7q).
+> Cópia do documento [Plano de finalização do PerishRescue](https://claude.ai/artifact/AYVSSv5PQSjjFbS3ncuZ7q), revisada depois da E8. Onde as duas versões divergem, vale esta.
 
 ## Objetivo
 
 Para fechar o projeto, faltam duas etapas: ajustar o framework conforme o feedback do professor e criar mais duas instâncias, **Floricultura** (André) e **Farmácia** (Clovis). Os ajustes vêm primeiro, porque as duas instâncias dependem deles.
 
-Hoje a branch `develop` tem o framework **PerishRescue** com quatro hot spots (recurso perecível, precificação, regras de resgate e horizonte de previsão) e uma instância completa, o **FoodRescue**. São 372 testes, todos passando.
+O framework **PerishRescue** tem quatro hot spots (recurso perecível, precificação, regras de resgate e horizonte de previsão), mais as estratégias de previsão de demanda, risco, desconto e destino do excedente, e uma instância completa, o **FoodRescue**. Depois da E8 são 370 testes, todos passando.
 
 ## Feedback do professor e decisão
 
-**Decisão:** a precificação passa a usar o padrão **Composite**. Várias `PricingPolicy` são combinadas e vence o **maior desconto**.
-
-O professor confirmou que o `PriceCalculator` é chamado pelo `OfferService` (o ponto fixo), na criação da oferta e no agendador. Depois disso, não questionou o hot spot em si. A crítica foi ao `FoodItemPricingPolicy`, que implementa `PricingPolicy` e guarda outra `PricingPolicy` dentro dele:
+O professor confirmou que o `PriceCalculator` é chamado pelo `OfferService` (o ponto fixo), na criação da oferta e no agendador. Depois disso, não questionou o hot spot em si. A crítica foi ao `FoodItemPricingPolicy`, que implementava `PricingPolicy` e guardava outra `PricingPolicy` dentro dele:
 
 ```java
 private final PricingPolicy hoursUntilClosing = new StepwiseDepreciationPolicy(...);
 // if sacola-surpresa -> 75%, senão -> hoursUntilClosing.discountFor(...)
 ```
 
-O problema está na forma de reaproveitar o padrão, não no reaproveitamento:
+O problema estava na forma de reaproveitar o padrão do framework:
 
-- a política interna é criada com `new` e fica escondida, então o framework não a enxerga e ela não pode ser configurada nem trocada;
-- duas regras diferentes ficam misturadas numa classe só, com `if`/`instanceof`;
-- não segue nenhum padrão de projeto reconhecível.
+- a política interna era criada com `new` e ficava escondida, então o framework não a enxergava e ela não podia ser configurada nem trocada;
+- duas regras diferentes ficavam misturadas numa classe só;
+- não seguia nenhum padrão de projeto reconhecível.
 
-O professor sugeriu evitar a política interna ou, se ela for necessária, usar um Composite. Escolhemos o Composite.
+O professor sugeriu evitar a política interna ou, se ela fosse necessária, usar um Composite.
 
-| Papel no Composite | Classe | Módulo |
+**Decisão:** evitar a política interna, sem Composite, e **tirar do framework as implementações padrão de todos os hot spots** (E8). O núcleo passa a ter só as interfaces. Cada instância declara as suas implementações, e a aplicação não sobe se faltar alguma.
+
+| Hot spot ou estratégia | Interface no framework | Implementação no FoodRescue |
 | --- | --- | --- |
-| Component | `PricingPolicy` (já existe) | framework |
-| Composite | `CompositePricingPolicy` (nova): guarda uma `List<PricingPolicy>` e devolve o maior desconto | framework |
-| Leaf padrão | `StepwiseDepreciationPolicy` (já existe) | framework |
-| Leaf da instância | `SurpriseBagPricingPolicy` (nova, só a regra dos 75%) | FoodRescue |
+| 2. Preço | `PricingPolicy` | `FoodItemPricingPolicy`: 75% na sacola-surpresa; 30% a 4h e 70% a 1h do fechamento; calcula sozinha, sem outra política dentro |
+| 3. Regras de resgate | `RescueRule` (lista, pode ficar vazia) | `QuotaPerBeneficiaryRule` (3 por CPF/dia) e `PickupWindowRule` |
+| 4. Horizonte | `ForecastHorizon` | `FoodItemForecastHorizon` (hora a hora até o fechamento) |
+| Previsão de demanda | `DemandForecastStrategy` | `HistoricalAverageForecastStrategy` ou `GeminiDemandForecastStrategy` (`foodrescue.forecast.provider`) |
+| Risco de desperdício | `RiskCalculator` | `SurplusRatioRiskCalculator` |
+| Desconto recomendado | `DiscountRecommendationStrategy` | `RiskWeightedDiscountStrategy` |
+| Destino do excedente | `SurplusDestinationStrategy` | `DiscountThenPriorityStrategy` |
 
-O resultado continua o mesmo de hoje: a sacola-surpresa dá 75%, e o desconto por horas chega no máximo a 70%. O desenho também segue o hot spot de regras de resgate, em que o `ReservationService` já recebe uma `List<RescueRule>` declarada como beans.
+Só a infraestrutura continua com padrão no núcleo (`@ConditionalOnMissingBean`): o relógio (`SystemTimeProvider`) e o publicador de eventos (`InProcessDomainEventPublisher`). Eles não são pontos de variação do domínio.
 
-A outra pergunta (se o núcleo deve ter implementações padrão) ficou sem resposta. Mantemos os padrões: é prática comum de framework ter um hot spot com padrão que a instância pode substituir.
+As classes que eram padrão foram apagadas (`StepwiseDepreciationPolicy`, `DeadlineForecastHorizon`, `MinimumLotRule`) ou movidas para o FoodRescue (as estratégias, as regras de cota e janela e o cliente do Gemini). As configurações do núcleo ficam em `perishrescue.*` (`PerishRescueProperties`); as da instância, em `foodrescue.*` (`FoodRescueProperties`).
+
+**Por que não o Composite:** ele resolveria a política escondida, mas manteria a ideia de "padrão do framework que a instância completa". Sem padrões, a pergunta "o núcleo deve ter implementações padrão?" fica respondida, e cada instância mostra com clareza como varia cada hot spot. Uma instância que precise combinar regras de preço faz isso na sua própria política, com métodos separados e visíveis.
+
+**Custo:** as instâncias novas não reaproveitam mais as regras prontas e as estratégias do núcleo. Elas escrevem as suas ou copiam as do FoodRescue e ajustam (ver os riscos).
 
 ## Etapa 1: ajustes no framework
 
-Quatro tarefas, todas na `develop` e antes das instâncias. A 1.1 bloqueia as duas instâncias, porque muda a forma de declarar a precificação. Os responsáveis são uma sugestão.
+Quatro tarefas, antes das instâncias. A 1.1 muda a forma de declarar os hot spots, por isso as duas instâncias dependem dela. Os responsáveis das tarefas abertas são uma sugestão.
 
 | # | Tarefa | Responsável | Status |
 | --- | --- | --- | --- |
-| 1.1 | Composite de precificação | André | Não iniciada |
+| 1.1 | Hot spots sem implementação padrão (E8), no lugar do Composite | Clovis | Feita na branch `refactor/e1-estrutura-framework`, falta o PR para a `develop` |
 | 1.2 | `@Version` no estoque | Clovis | Não iniciada |
 | 1.3 | Reescrever o `seed.sh` para o esquema atual | Clovis | Não iniciada |
-| 1.4 | Atualizar diagramas e documentação do hot spot 2 | André | Não iniciada |
+| 1.4 | Atualizar diagramas e documentação dos hot spots | Clovis | Feita junto com a 1.1 |
 
-### 1.1 Composite de precificação
+### 1.1 Hot spots sem implementação padrão
 
-1. Criar `CompositePricingPolicy implements PricingPolicy` no `perishrescue-business`. Ela recebe uma `List<PricingPolicy>` e devolve o maior desconto; sem filhos, devolve 0%.
-2. O `PriceCalculator` passa a receber `List<PricingPolicy>` (todos os beans) e monta o Composite. O Composite não é um bean, para não entrar na própria lista.
-3. A `StepwiseDepreciationPolicy` padrão continua com `@ConditionalOnMissingBean`. Uma instância que queira o desconto por tempo junto com regras próprias declara a sua `StepwiseDepreciationPolicy` como bean.
-4. No FoodRescue, trocar o `FoodItemPricingPolicy` por dois beans: `SurpriseBagPricingPolicy` (75%) e uma `StepwiseDepreciationPolicy` (30% a 4h e 70% a 1h do fechamento).
-5. Testes: o Composite sozinho (maior desconto, lista vazia, filho que devolve `null`) e o FoodRescue com os mesmos resultados de hoje.
+1. `PerishRescueDefaultsAutoConfiguration` cria só o relógio e o publicador de eventos.
+2. `FoodItemPricingPolicy` calcula o desconto sozinha.
+3. O FoodRescue declara as próprias regras, horizonte e estratégias em `FoodRescueRulesConfiguration` e `FoodRescueStrategiesConfiguration`.
+4. Configurações tipadas: `PerishRescueProperties` (núcleo) e `FoodRescueProperties` (instância), no lugar das chaves `app.*`.
+5. Testes: o núcleo testa os serviços com estratégias de teste; o `FoodRescueApplicationTest` confere que a instância declara todos os hot spots.
 
 ### 1.2 `@Version` no estoque
 
-- Adicionar `@Version` em `PerishableResource` e a coluna `version` na tabela `resources` (changelog Liquibase novo).
+- Adicionar `@Version` em `PerishableResource` e a coluna `version` na tabela `resources` (changelog Liquibase novo). Hoje só a `Offer` tem `@Version`.
 - O `RestExceptionHandler` já trata `ObjectOptimisticLockingFailureException`, então o conflito chega ao cliente como erro.
 - Teste de concorrência: duas vendas no balcão ao mesmo tempo não podem deixar o estoque errado. O `ReservationConcurrencyTest` serve de modelo.
 
@@ -71,11 +78,13 @@ O script ainda grava em `establishments`, `consumers` e `products`. Ele deve pas
 
 ### 1.4 Documentação
 
-Refazer o diagrama do hot spot 2 em `docs/uml/` e atualizar a seção 5.2 de `docs/DOCUMENTACAO_SISTEMA.md` e o `CHANGELOG.md`. Vale mandar o diagrama novo ao professor para validar antes de copiar o desenho nas instâncias.
+Feita junto com a 1.1: diagramas `docs/uml/` v2b, v2c e m2b, seções 5.2 a 5.4 de `docs/DOCUMENTACAO_SISTEMA.md`, `ARCHITECTURE.md`, `CHANGELOG.md` (E8) e os slides 5 e 11 da apresentação. Vale mandar o diagrama v2b ao professor para validar a decisão antes de as instâncias copiarem o desenho.
 
 ## Etapa 2: o que toda instância precisa ter
 
 Cada instância é um módulo novo em `instances/` que segue o FoodRescue como modelo. O código do framework não muda. Se uma instância precisar mexer no framework, isso vira uma tarefa separada, combinada entre os dois.
+
+Como o framework não traz padrões, **toda instância declara os sete beans** da tabela da decisão (preço, regras, horizonte e as quatro estratégias). Se faltar um, a aplicação não sobe.
 
 | Parte | No FoodRescue | Na nova instância |
 | --- | --- | --- |
@@ -83,12 +92,13 @@ Cada instância é um módulo novo em `instances/` que segue o FoodRescue como m
 | Aplicação | `FoodRescueApplication` (`@SpringBootApplication @EnablePerishRescue`) | `<Nome>Application` |
 | Hot spot 1: recurso | `FoodItem extends PerishableResource`, com `criticalDeadline()` | subclasse própria, com o seu prazo crítico |
 | DTOs, mapper, controller | `RegisterFoodItemDTO`, `FoodItemDTO`, `FoodItemMapper`, `FoodItemController` em `/food-items` | os mesmos quatro, com rota própria |
-| Hot spot 2: preço | beans de `PricingPolicy` (depois da tarefa 1.1) | pelo menos uma `PricingPolicy` própria |
-| Hot spot 3: regras | `FoodRescueRulesConfiguration` (cota por CPF, horário de retirada) | beans de `RescueRule`: reaproveitar as do framework ou criar novas |
-| Hot spot 4: previsão | `FoodItemForecastHorizon` (hora a hora até o fechamento) | `ForecastHorizon` próprio ou o padrão `DeadlineForecastHorizon` |
+| Hot spot 2: preço | `FoodItemPricingPolicy` | uma `PricingPolicy` própria (obrigatória) |
+| Hot spot 3: regras | `FoodRescueRulesConfiguration` (cota por CPF, horário de retirada) | beans de `RescueRule` próprios; o `ReservationHistory` do núcleo ajuda nas regras de cota |
+| Hot spot 4: previsão | `FoodItemForecastHorizon` (hora a hora até o fechamento) | `ForecastHorizon` próprio (obrigatório) |
+| Estratégias | `FoodRescueStrategiesConfiguration` (previsão, risco, desconto, excedente) | as quatro estratégias: próprias ou copiadas do FoodRescue e ajustadas |
 | Banco | `foodrescue-master.xml` inclui o master do framework e cria `food_items` + `_aud` | master próprio, tabelas próprias + `_aud` |
-| Configuração | `application.properties`: categorias, título do Swagger, descrição do negócio, teto de desconto | os mesmos campos, com os valores da instância |
-| Testes | contexto, entidade, preço, horizonte, controller e fluxo de reserva ponta a ponta | os mesmos seis tipos |
+| Configuração | `perishrescue.*` (categorias, título do Swagger, descrição do negócio, teto de desconto) e `foodrescue.*` (`FoodRescueProperties`) | os mesmos `perishrescue.*`, com os valores da instância, e uma classe de propriedades própria (`<nome>.*`) |
+| Testes | contexto (com a checagem dos hot spots), entidade, preço, horizonte, controller e fluxo de reserva ponta a ponta | os mesmos seis tipos |
 
 Para a apresentação contar, cada instância precisa **variar os quatro hot spots** de um jeito que faça sentido no seu domínio. Só trocar os números do FoodRescue não basta.
 
@@ -101,13 +111,13 @@ O **FloRescue** resgata flores e plantas antes de murcharem. A diferença princi
 | Hot spot | Proposta | Diferença para o FoodRescue |
 | --- | --- | --- |
 | 1. Recurso | `FlowerItem`: espécie, tipo (`CUT_FLOWER`, `POTTED_PLANT`, `ARRANGEMENT`), data de corte e vida em vaso em dias. `lifecycleStart()` = data de corte; `criticalDeadline()` = corte + vida em vaso | o prazo vem da vida útil da flor, não do horário de fechamento |
-| 2. Preço | Composite com dois leaves: `StepwiseDepreciationPolicy` com `SINCE_START` em dias (por exemplo, 20% no 2º dia, 40% no 3º, 60% no 4º) e `PostHolidayPricingPolicy`, com desconto extra no dia seguinte a datas como Dia das Mães e Dia dos Namorados | usa a referência `SINCE_START`, que o FoodRescue não usa |
-| 3. Regras | `MinimumLotRule` (flor de corte só em maços, por exemplo 5 hastes) + `PickupWindowRule` + regra nova `SameDayPickupRule` (flor de corte retirada no mesmo dia da reserva) | reaproveita a `MinimumLotRule`, que o FoodRescue não usa, e cria uma regra própria |
-| 4. Previsão | `DeadlineForecastHorizon` com granularidade em dias, ou um `FlowerForecastHorizon` dia a dia até o fim da vida em vaso | janela em dias, não em horas |
+| 2. Preço | `FlowerPricingPolicy`: desconto por dia desde o corte (por exemplo, 20% no 2º dia, 40% no 3º, 60% no 4º) e desconto extra no dia seguinte a datas como Dia das Mães e Dia dos Namorados; vale o maior | conta os dias desde o início da vida útil, e não o tempo até o prazo |
+| 3. Regras | regras novas `BunchSizeRule` (flor de corte só em maços, por exemplo 5 hastes) e `SameDayPickupRule` (flor de corte retirada no mesmo dia da reserva), mais uma janela de retirada própria | regras sobre a quantidade e o dia da retirada, que o FoodRescue não tem |
+| 4. Previsão | `FlowerForecastHorizon`: dia a dia até o fim da vida em vaso | janela em dias, não em horas |
 
 - Categorias de ofertante: `FLOWER_SHOP`, `GARDEN_CENTER`, `WHOLESALER`.
 - Descrição do negócio para o Gemini: "uma floricultura ou atacado de flores".
-- Ponto a decidir: as datas comemorativas ficam fixas no código ou em `application.properties`.
+- Ponto a decidir: as datas comemorativas ficam fixas no código ou na classe de propriedades da instância.
 
 ## Instância Farmácia (Clovis)
 
@@ -116,27 +126,27 @@ O **PharmaRescue** repassa medicamentos e produtos de farmácia perto do vencime
 | Hot spot | Proposta | Diferença para as outras instâncias |
 | --- | --- | --- |
 | 1. Recurso | `MedicineItem`: princípio ativo, lote, validade, tarja (`FREE`, `RED`, `BLACK`) e se é genérico. `criticalDeadline()` = validade menos uma margem de segurança (por exemplo, 30 dias) | prazo em meses, com margem antes do vencimento |
-| 2. Preço | Composite com dois leaves: `StepwiseDepreciationPolicy` com `UNTIL_DEADLINE` em dias (por exemplo, 10% a 90 dias, 25% a 60, 40% a 30) e `GenericDrugPricingPolicy`, com desconto mínimo fixo para genéricos | escala de dias e um leaf que depende de atributo do produto |
-| 3. Regras | regra nova `PrescriptionRequiredRule` (tarja vermelha exige o número da receita, enviado nos `attributes` da reserva) + cota por CPF por mês | primeira regra que usa os `attributes` da reserva |
-| 4. Previsão | `DeadlineForecastHorizon` em dias, ou um horizonte por semana até a validade | janela longa, em semanas |
+| 2. Preço | `MedicinePricingPolicy`: desconto por dias até o prazo (por exemplo, 10% a 90 dias, 25% a 60, 40% a 30) e desconto mínimo fixo para genéricos; vale o maior | escala de dias e um desconto que depende de atributo do produto |
+| 3. Regras | regras novas `PrescriptionRequiredRule` (tarja vermelha exige o número da receita, enviado nos `attributes` da reserva) e `MonthlyQuotaRule` (cota por CPF por mês, usando o `ReservationHistory`) | primeira regra que usa os `attributes` da reserva |
+| 4. Previsão | `MedicineForecastHorizon`: semana a semana até o prazo | janela longa, em semanas |
 
 - Categorias de ofertante: `PHARMACY`, `DRUGSTORE`, `DISTRIBUTOR`.
 - Medicamento controlado (tarja preta) é barrado ao criar a oferta, com uma validação da instância, e não só na reserva.
-- **Depende do framework:** a `QuotaPerBeneficiaryRule` só conta por dia. Para a cota mensal, ou ela ganha um período configurável no framework (tarefa nova, combinada com o André), ou a farmácia cria a própria regra de cota.
+- A cota mensal fica na instância, então a farmácia não depende mais de mudança no framework.
 
 ## Ordem e dependências
 
-Só a tarefa 1.1 bloqueia as instâncias. Depois que o professor validar o Composite, André e Clovis trabalham em paralelo, cada um no seu módulo.
+Só a tarefa 1.1 bloqueia as instâncias. Depois que ela entrar na `develop` (e, de preferência, o professor validar a decisão), André e Clovis trabalham em paralelo, cada um no seu módulo.
 
 ```mermaid
 flowchart LR
     subgraph E1["Etapa 1 · framework"]
-        T11["1.1 Composite de preço"]
+        T11["1.1 Hot spots sem padrão"]
         T12["1.2 @Version no estoque"]
         T13["1.3 seed.sh"]
-        T14["1.4 Docs do hot spot 2"]
+        T14["1.4 Docs dos hot spots"]
     end
-    T11 --> G{"Composite<br/>validado"}
+    T11 --> G{"PR da 1.1<br/>na develop"}
     G --> FLORI["Floricultura<br/>André · florescue"]
     G --> FARMA["Farmácia<br/>Clovis · pharmarescue"]
     FLORI --> FECH["Fechamento<br/>documentação<br/>diagramas UML<br/>apresentação"]
@@ -145,7 +155,7 @@ flowchart LR
 
 *1.2 a 1.4 não bloqueiam nada.*
 
-Enquanto a 1.1 não fica pronta, dá para adiantar as partes que não dependem de preço: entidade, DTOs, mapper, controller, Liquibase e regras de resgate. Cada instância tem uma branch própria (`feat/instancia-floricultura`, `feat/instancia-farmacia`) e entra na `develop` por PR, com o CI verde.
+Enquanto a 1.1 não entra na `develop`, dá para adiantar as partes que não dependem dela: entidade, DTOs, mapper, controller e Liquibase. Cada instância tem uma branch própria (`feat/instancia-floricultura`, `feat/instancia-farmacia`) e entra na `develop` por PR, com o CI verde.
 
 As datas ainda não estão definidas; o prazo de entrega do professor define o cronograma.
 
@@ -153,12 +163,13 @@ As datas ainda não estão definidas; o prazo de entrega do professor define o c
 
 | Risco | O que fazer |
 | --- | --- |
-| O professor pedir outro desenho para a precificação depois que as instâncias usarem o Composite | Mandar o diagrama da 1.1 antes de começar a parte de preço das instâncias |
-| Uma instância precisar mudar o framework (por exemplo, a cota mensal da Farmácia) | Abrir uma tarefa de framework separada, revisada pelos dois, em vez de mudar o núcleo dentro da branch da instância |
+| O professor preferir que o núcleo tenha padrões (ou o Composite) depois que as instâncias estiverem prontas | Mandar o diagrama v2b antes de começar a parte de preço e regras das instâncias |
+| Código repetido entre as instâncias (estratégias de previsão, risco, desconto e excedente copiadas do FoodRescue) | Aceitar a cópia nas instâncias; se pesar, combinar entre os dois um módulo opcional de componentes, que a instância registra por conta própria |
+| Uma instância precisar mudar o framework | Abrir uma tarefa de framework separada, revisada pelos dois, em vez de mudar o núcleo dentro da branch da instância |
 | Conflitos no `pom.xml` raiz e no `docker-compose.yml`, que as duas branches alteram | Cada um acrescenta só a sua linha; quem fizer o merge depois resolve |
 | Instâncias parecidas demais com o FoodRescue | Cada hot spot da instância deve ter uma diferença que dê para explicar em uma frase (ver as tabelas das instâncias) |
 
 - [ ] Qual é o prazo de entrega e se há apresentação?
 - [ ] O professor exige um número mínimo de hot spots variados por instância?
-- [ ] A divisão das tarefas 1.1 a 1.4 entre André e Clovis está boa para os dois?
-- [ ] A cota mensal da Farmácia vai para o framework ou fica na instância?
+- [ ] O André concorda com a retirada dos padrões no lugar do Composite?
+- [ ] A divisão das tarefas 1.2 e 1.3 está boa para os dois?

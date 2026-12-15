@@ -1,7 +1,7 @@
-package br.com.seudominio.perishrescue.business.forecast;
+package br.com.seudominio.foodrescue.forecast;
 
-import static org.assertj.core.api.Assertions.assertThat;
-
+import br.com.seudominio.perishrescue.business.forecast.ForecastContext;
+import br.com.seudominio.perishrescue.business.forecast.ForecastResult;
 import br.com.seudominio.perishrescue.core.money.Money;
 import br.com.seudominio.perishrescue.domain.entities.Sale;
 import br.com.seudominio.perishrescue.domain.enums.ForecastConfidence;
@@ -9,8 +9,12 @@ import br.com.seudominio.perishrescue.domain.enums.ForecastConfidence;
 import org.junit.jupiter.api.Test;
 
 import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
 
 class HistoricalAverageForecastStrategyTest {
 
@@ -118,5 +122,26 @@ class HistoricalAverageForecastStrategyTest {
 
         assertThat(result.predictedQuantity()).isZero();
         assertThat(result.sampleSize()).isZero();
+    }
+
+    @Test
+    void projectsTheDailyAverageOverAWindowOfSeveralDays() {
+        List<Sale> history = new ArrayList<>();
+        for (int day = 28; day >= 1; day--) {
+            history.add(sale(NOW.minusDays(day).with(LocalTime.NOON), 2));
+        }
+        ForecastContext tenDaysUntilTheBatchExpires = ForecastContext.builder()
+                .salesHistory(history)
+                .currentStock(100)
+                .now(NOW)
+                .until(NOW.plusDays(10))
+                .granularity(ChronoUnit.DAYS)
+                .build();
+
+        ForecastResult result = strategy.forecast(tenDaysUntilTheBatchExpires);
+
+        assertThat(result.predictedQuantity()).isEqualTo(20);       // 2 units/day x 10 days
+        assertThat(result.confidence()).isEqualTo(ForecastConfidence.HIGH);
+        assertThat(result.source()).isEqualTo(HistoricalAverageForecastStrategy.DAILY_SOURCE);
     }
 }

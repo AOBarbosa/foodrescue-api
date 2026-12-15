@@ -26,11 +26,6 @@ package "PerishRescue (framework)" as FW {
         + windowFor(resource : PerishableResource, now : LocalDateTime) : ForecastWindow
       }
 
-      class DeadlineForecastHorizon {
-        - granularity : ChronoUnit {readOnly}
-        + windowFor(resource : PerishableResource, now : LocalDateTime) : ForecastWindow
-      }
-
       class ForecastWindow <<dataType>> {
         + from : LocalDateTime {readOnly}
         + until : LocalDateTime {readOnly}
@@ -63,23 +58,9 @@ package "PerishRescue (framework)" as FW {
         + rationale : String [0..1] {readOnly}
       }
 
-      class HistoricalAverageForecastStrategy {
-        + {static} SOURCE : String = "weekday-hourly-average" {readOnly}
-        + {static} DAILY_SOURCE : String = "daily-average" {readOnly}
-        + forecast(context : ForecastContext) : ForecastResult
-      }
 
-      class GeminiDemandForecastStrategy {
-        + forecast(context : ForecastContext) : ForecastResult
-      }
     }
 
-    package ai {
-      class GeminiClient {
-        + isConfigured() : Boolean
-        + generateJson(prompt : String, responseSchema : Map<K → String, V → Object>) : JsonNode
-      }
-    }
 
     package risk {
 
@@ -88,9 +69,6 @@ package "PerishRescue (framework)" as FW {
         + expectedSurplus(stockQuantity : Integer, predictedQuantity : Integer) : Integer
       }
 
-      class SurplusRatioRiskCalculator {
-        + calculate(stockQuantity : Integer, predictedQuantity : Integer) : Percentage
-      }
     }
 
     package strategy {
@@ -106,13 +84,6 @@ package "PerishRescue (framework)" as FW {
         + daysUntilExpiration : Integer [0..1] {readOnly}
       }
 
-      class RiskWeightedDiscountStrategy {
-        - riskFactor : Real {readOnly}
-        - urgencyBonus : Real {readOnly}
-        - urgentRemaining : Integer {readOnly}
-        - maxDiscount : Real {readOnly}
-        + suggest(context : DiscountContext) : Percentage
-      }
 
       interface SurplusDestinationStrategy <<interface>> {
         + decide(context : SurplusContext) : SurplusDecision
@@ -140,12 +111,6 @@ package "PerishRescue (framework)" as FW {
         DONATE
       }
 
-      class DiscountThenPriorityStrategy {
-        - step : Real {readOnly}
-        - maxDiscount : Real {readOnly}
-        - donateWhenExhausted : Boolean {readOnly}
-        + decide(context : SurplusContext) : SurplusDecision
-      }
     }
 
     package event {
@@ -199,7 +164,8 @@ package "PerishRescue (framework)" as FW {
 
     package autoconfigure {
       class PerishRescueDefaultsAutoConfiguration {
-        + deadlineForecastHorizon(granularity : ChronoUnit) : ForecastHorizon
+        + inProcessDomainEventPublisher(publisher : ApplicationEventPublisher) : DomainEventPublisher
+        + systemTimeProvider() : TimeProvider
       }
     }
 
@@ -222,11 +188,61 @@ package "PerishRescue (framework)" as FW {
   }
 }
 
+package "FoodRescue (instância)" as INST {
+
+  class FoodItemForecastHorizon {
+    ~ {static} GRANULARITY : ChronoUnit = HOURS {readOnly}
+    + windowFor(resource : PerishableResource, now : LocalDateTime) : ForecastWindow
+  }
+
+  class FoodRescueStrategiesConfiguration {
+    + geminiClient(properties : FoodRescueProperties) : GeminiClient
+    + demandForecastStrategy(properties : FoodRescueProperties, client : GeminiClient) : DemandForecastStrategy
+    + riskCalculator() : RiskCalculator
+    + discountRecommendationStrategy(properties : FoodRescueProperties) : DiscountRecommendationStrategy
+    + surplusDestinationStrategy(properties : FoodRescueProperties) : SurplusDestinationStrategy
+  }
+
+  class HistoricalAverageForecastStrategy {
+    + {static} SOURCE : String = "weekday-hourly-average" {readOnly}
+    + {static} DAILY_SOURCE : String = "daily-average" {readOnly}
+    + forecast(context : ForecastContext) : ForecastResult
+  }
+
+  class GeminiDemandForecastStrategy {
+    + forecast(context : ForecastContext) : ForecastResult
+  }
+
+  class GeminiClient {
+    + isConfigured() : Boolean
+    + generateJson(prompt : String, responseSchema : Map<K → String, V → Object>) : JsonNode
+  }
+
+  class SurplusRatioRiskCalculator {
+    + calculate(stockQuantity : Integer, predictedQuantity : Integer) : Percentage
+  }
+
+  class RiskWeightedDiscountStrategy {
+    - riskFactor : Real {readOnly}
+    - urgencyBonus : Real {readOnly}
+    - urgentRemaining : Integer {readOnly}
+    - maxDiscount : Real {readOnly}
+    + suggest(context : DiscountContext) : Percentage
+  }
+
+  class DiscountThenPriorityStrategy {
+    - step : Real {readOnly}
+    - maxDiscount : Real {readOnly}
+    - donateWhenExhausted : Boolean {readOnly}
+    + decide(context : SurplusContext) : SurplusDecision
+  }
+}
+
 ' ====================================================== HOT SPOT 4: horizonte
-ForecastHorizon <|.. DeadlineForecastHorizon
+ForecastHorizon <|.. FoodItemForecastHorizon
 ForecastHorizon ..> ForecastWindow : <<instantiate>>
-DeadlineForecastHorizon ..> PerishableResource : <<use>>
-PerishRescueDefaultsAutoConfiguration ..> DeadlineForecastHorizon : <<instantiate>>
+FoodItemForecastHorizon ..> PerishableResource : <<use>>
+PerishRescueDefaultsAutoConfiguration ..> InProcessDomainEventPublisher : <<instantiate>>
 DemandForecastService "0..*" --> "-forecastHorizon\n1" ForecastHorizon
 AiRecommendationService "0..*" --> "-forecastHorizon\n1" ForecastHorizon
 
@@ -239,6 +255,11 @@ ForecastContext "0..*" --> "+window\n1" ForecastWindow
 GeminiDemandForecastStrategy "0..1" --> "-fallback\n1" HistoricalAverageForecastStrategy
 GeminiDemandForecastStrategy "0..*" --> "-geminiClient\n1" GeminiClient
 DemandForecastService "0..*" --> "-forecastStrategy\n1" DemandForecastStrategy
+FoodRescueStrategiesConfiguration ..> GeminiDemandForecastStrategy : <<instantiate>>
+FoodRescueStrategiesConfiguration ..> HistoricalAverageForecastStrategy : <<instantiate>>
+FoodRescueStrategiesConfiguration ..> SurplusRatioRiskCalculator : <<instantiate>>
+FoodRescueStrategiesConfiguration ..> RiskWeightedDiscountStrategy : <<instantiate>>
+FoodRescueStrategiesConfiguration ..> DiscountThenPriorityStrategy : <<instantiate>>
 
 ' ========================================================== calculo de risco
 RiskCalculator <|.. SurplusRatioRiskCalculator
@@ -269,17 +290,24 @@ DiscountAcceptedListener "0..*" --> "-offerService\n1" OfferService
 ' ==================================================================== notas
 note left of ForecastHorizon
   Hot spot 4 — define a janela de previsão de
-  cada recurso. Padrão: DeadlineForecastHorizon
-  (de agora até criticalDeadline do recurso,
-  na granularidade perishrescue.forecast.granularity).
-  FoodRescue usa o padrão.
+  cada recurso. O framework não traz padrão:
+  a FoodRescue declara FoodItemForecastHorizon
+  (de agora até o fechamento de hoje, em horas).
 end note
 
 note right of GeminiDemandForecastStrategy
-  Implementação primária (@Primary). Calcula antes
+  Escolhida por FoodRescueStrategiesConfiguration
+  quando foodrescue.forecast.provider=gemini. Calcula antes
   a média histórica (fallback) como linha de base e
   a devolve quando a IA não está configurada, a
   janela já terminou ou a chamada ao Gemini falha.
+end note
+
+note top of INST
+  O framework só define as interfaces (estratégias,
+  horizonte); todas as implementações ficam na
+  instância. No núcleo restam apenas os padrões de
+  infraestrutura (relógio e publicador de eventos).
 end note
 
 note right of DomainEventPublisher

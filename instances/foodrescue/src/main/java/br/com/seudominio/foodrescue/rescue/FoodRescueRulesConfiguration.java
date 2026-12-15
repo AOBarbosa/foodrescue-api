@@ -1,7 +1,5 @@
 package br.com.seudominio.foodrescue.rescue;
 
-import br.com.seudominio.perishrescue.business.rescue.PickupWindowRule;
-import br.com.seudominio.perishrescue.business.rescue.QuotaPerBeneficiaryRule;
 import br.com.seudominio.perishrescue.business.rescue.RescueRule;
 
 import org.springframework.context.annotation.Bean;
@@ -9,7 +7,7 @@ import org.springframework.context.annotation.Configuration;
 
 /**
  * FoodRescue's implementation of <b>hot spot 3</b> (rescue restrictions),
- * built from the framework's reusable rules:
+ * with FoodRescue's own rules:
  *
  * <ul>
  *   <li>at most 3 units (items or surprise bags) per CPF per day;</li>

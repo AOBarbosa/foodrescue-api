@@ -5,7 +5,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import br.com.seudominio.perishrescue.business.risk.SurplusRatioRiskCalculator;
+import br.com.seudominio.perishrescue.business.autoconfigure.PerishRescueProperties;
+import br.com.seudominio.perishrescue.business.risk.RiskCalculator;
+import br.com.seudominio.perishrescue.core.percentage.Percentage;
 import br.com.seudominio.perishrescue.domain.dtos.WasteRiskDTO;
 import br.com.seudominio.perishrescue.domain.entities.DemandForecast;
 import br.com.seudominio.perishrescue.domain.entities.Offerer;
@@ -20,11 +22,20 @@ import br.com.seudominio.perishrescue.domain.testsupport.TestResource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
 class WasteRiskServiceTest {
+
+    /** The formula is the instance.s hot spot; this stub uses the share of the stock left over. */
+    private static final RiskCalculator SURPLUS_SHARE = (stock, predicted) -> {
+        int surplus = Math.max(stock - predicted, 0);
+        return Percentage.of(stock <= 0 ? BigDecimal.ZERO : BigDecimal.valueOf(surplus * 100L)
+                .divide(BigDecimal.valueOf(stock), 2, RoundingMode.HALF_UP));
+    };
 
     private static final LocalDateTime CALCULATED_AT = LocalDateTime.of(2026, 9, 14, 15, 0);
 
@@ -40,7 +51,7 @@ class WasteRiskServiceTest {
         forecastRepository = mock(DemandForecastRepository.class);
 
         service = new WasteRiskService(resourceRepository, forecastRepository, new DemandForecastMapper(),
-                new SurplusRatioRiskCalculator(), 70);
+                SURPLUS_SHARE, new PerishRescueProperties());
 
         offerer = new Offerer();
         offerer.setId(1L);

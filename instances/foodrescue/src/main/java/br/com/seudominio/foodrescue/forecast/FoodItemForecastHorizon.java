@@ -19,8 +19,7 @@ import java.time.temporal.ChronoUnit;
  * expiration date. After closing time the window is already over and no new
  * forecast or surplus reassessment is made for the day.</p>
  *
- * <p>Being a {@code ForecastHorizon} bean, it replaces the framework's
- * default {@code DeadlineForecastHorizon}.</p>
+ * <p>The framework ships no horizon: every instance must declare one.</p>
  *
  * @author Clovis Medeiros
  * @since 1.0.0

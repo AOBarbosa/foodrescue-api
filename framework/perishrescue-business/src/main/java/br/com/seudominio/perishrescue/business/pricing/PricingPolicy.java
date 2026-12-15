@@ -14,9 +14,8 @@ import br.com.seudominio.perishrescue.core.percentage.Percentage;
  * never raises an offer's price, and caps the discount at
  * {@code perishrescue.pricing.max-discount}.</p>
  *
- * <p>The framework ships {@link StepwiseDepreciationPolicy}, configurable
- * by properties; an instance replaces it by declaring its own
- * {@code PricingPolicy} bean.</p>
+ * <p>The framework ships no default policy: every instance declares its own
+ * {@code PricingPolicy} bean, otherwise the application does not start.</p>
  *
  * @author Clovis Medeiros
  * @since 1.0.0

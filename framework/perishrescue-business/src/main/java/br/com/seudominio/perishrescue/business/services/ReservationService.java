@@ -1,5 +1,6 @@
 package br.com.seudominio.perishrescue.business.services;
 
+import br.com.seudominio.perishrescue.business.autoconfigure.PerishRescueProperties;
 import br.com.seudominio.perishrescue.business.event.DomainEventPublisher;
 import br.com.seudominio.perishrescue.business.event.ReservationStatusChangedEvent;
 import br.com.seudominio.perishrescue.business.pricing.PriceCalculator;
@@ -29,7 +30,6 @@ import br.com.seudominio.perishrescue.persistence.repositories.SaleRepository;
 
 import jakarta.validation.Validator;
 
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -110,7 +110,8 @@ public class ReservationService extends GenericService<Reservation, ReservationD
      * @param priceCalculator        the kernel's pricing rules (hot spot 2)
      * @param timeProvider           the current date and time provider
      * @param eventPublisher         the domain event publisher
-     * @param pickupToleranceMinutes how long a reservation waits for pickup
+     * @param properties             the kernel's settings: pickup tolerance
+     *                               ({@code perishrescue.reservation.pickup-tolerance-minutes})
      */
     public ReservationService(
             ReservationRepository repository,
@@ -128,7 +129,7 @@ public class ReservationService extends GenericService<Reservation, ReservationD
             PriceCalculator priceCalculator,
             TimeProvider timeProvider,
             DomainEventPublisher eventPublisher,
-            @Value("${perishrescue.reservation.pickup-tolerance-minutes:120}") long pickupToleranceMinutes) {
+            PerishRescueProperties properties) {
         super(repository, mapper, validator, messageUtils);
         this.reservationRepository = repository;
         this.reservationMapper = mapper;
@@ -143,7 +144,7 @@ public class ReservationService extends GenericService<Reservation, ReservationD
         this.priceCalculator = priceCalculator;
         this.timeProvider = timeProvider;
         this.eventPublisher = eventPublisher;
-        this.pickupTolerance = Duration.ofMinutes(pickupToleranceMinutes);
+        this.pickupTolerance = Duration.ofMinutes(properties.getReservation().getPickupToleranceMinutes());
     }
 
     /**

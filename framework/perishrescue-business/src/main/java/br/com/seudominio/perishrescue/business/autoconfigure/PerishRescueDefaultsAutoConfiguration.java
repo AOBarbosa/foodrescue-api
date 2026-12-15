@@ -1,21 +1,27 @@
 package br.com.seudominio.perishrescue.business.autoconfigure;
 
-import br.com.seudominio.perishrescue.business.forecast.DeadlineForecastHorizon;
-import br.com.seudominio.perishrescue.business.forecast.ForecastHorizon;
-import br.com.seudominio.perishrescue.business.pricing.PricingPolicy;
-import br.com.seudominio.perishrescue.business.pricing.StepwiseDepreciationPolicy;
-import br.com.seudominio.perishrescue.business.pricing.StepwiseDepreciationPolicy.TimeReference;
+import br.com.seudominio.perishrescue.business.event.DomainEventPublisher;
+import br.com.seudominio.perishrescue.business.event.InProcessDomainEventPublisher;
+import br.com.seudominio.perishrescue.core.time.SystemTimeProvider;
+import br.com.seudominio.perishrescue.core.time.TimeProvider;
 
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Bean;
 
-import java.time.temporal.ChronoUnit;
-
 /**
- * Default implementations of the framework's hot spots, used when the
- * instance declares none of its own.
+ * Default <em>infrastructure</em> of the framework (clock, event publisher),
+ * used when the instance declares none of its own, and binding of the
+ * kernel's settings ({@link PerishRescueProperties}, {@code perishrescue.*}).
+ *
+ * <p>The hot spots have <b>no</b> default here on purpose: pricing
+ * ({@code PricingPolicy}), rescue rules ({@code RescueRule}), forecast
+ * ({@code ForecastHorizon}, {@code DemandForecastStrategy}) and the waste-risk
+ * flow ({@code RiskCalculator}, {@code DiscountRecommendationStrategy},
+ * {@code SurplusDestinationStrategy}) must be implemented by each instance;
+ * without them the application does not start.</p>
  *
  * <p>Registered as a Spring Boot auto-configuration (see
  * {@code META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports})
@@ -27,39 +33,29 @@ import java.time.temporal.ChronoUnit;
  * @since 1.0.0
  */
 @AutoConfiguration
+@EnableConfigurationProperties(PerishRescueProperties.class)
 public class PerishRescueDefaultsAutoConfiguration {
 
     /**
-     * Hot spot 2 default: a {@link StepwiseDepreciationPolicy} configured by
-     * {@code perishrescue.pricing.reference}, {@code .unit} and {@code .steps}
-     * (e.g. {@code UNTIL_DEADLINE}, {@code HOURS}, {@code 4:30,1:70}). With no
-     * steps it grants no discount.
+     * Default domain event publisher: Spring's in-process events.
      *
-     * @param reference where the steps are measured from
-     * @param unit      the unit of the step thresholds
-     * @param steps     the steps as {@code threshold:percent} pairs
-     * @return the default pricing policy
+     * @param applicationEventPublisher Spring's event publisher
+     * @return the default domain event publisher
      */
     @Bean
-    @ConditionalOnMissingBean(PricingPolicy.class)
-    public PricingPolicy stepwiseDepreciationPolicy(
-            @Value("${perishrescue.pricing.reference:UNTIL_DEADLINE}") TimeReference reference,
-            @Value("${perishrescue.pricing.unit:HOURS}") ChronoUnit unit,
-            @Value("${perishrescue.pricing.steps:}") String steps) {
-        return new StepwiseDepreciationPolicy(reference, unit, StepwiseDepreciationPolicy.parseSteps(steps));
+    @ConditionalOnMissingBean(DomainEventPublisher.class)
+    public DomainEventPublisher inProcessDomainEventPublisher(ApplicationEventPublisher applicationEventPublisher) {
+        return new InProcessDomainEventPublisher(applicationEventPublisher);
     }
 
     /**
-     * Hot spot 4 default: forecast until the resource's critical deadline,
-     * counting time in {@code perishrescue.forecast.granularity}.
+     * Default clock: the system's.
      *
-     * @param granularity the unit the remaining time is counted in
-     * @return the default forecast horizon
+     * @return the default time provider
      */
     @Bean
-    @ConditionalOnMissingBean(ForecastHorizon.class)
-    public ForecastHorizon deadlineForecastHorizon(
-            @Value("${perishrescue.forecast.granularity:HOURS}") ChronoUnit granularity) {
-        return new DeadlineForecastHorizon(granularity);
+    @ConditionalOnMissingBean(TimeProvider.class)
+    public TimeProvider systemTimeProvider() {
+        return new SystemTimeProvider();
     }
 }

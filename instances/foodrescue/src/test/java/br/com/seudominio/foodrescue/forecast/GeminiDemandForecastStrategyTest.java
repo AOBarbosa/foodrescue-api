@@ -1,16 +1,9 @@
-package br.com.seudominio.perishrescue.business.forecast;
+package br.com.seudominio.foodrescue.forecast;
 
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyMap;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
-
-import br.com.seudominio.perishrescue.business.ai.GeminiClient;
-import br.com.seudominio.perishrescue.business.ai.GeminiException;
+import br.com.seudominio.foodrescue.ai.GeminiClient;
+import br.com.seudominio.foodrescue.ai.GeminiException;
+import br.com.seudominio.perishrescue.business.forecast.ForecastContext;
+import br.com.seudominio.perishrescue.business.forecast.ForecastResult;
 import br.com.seudominio.perishrescue.core.money.Money;
 import br.com.seudominio.perishrescue.domain.entities.Sale;
 import br.com.seudominio.perishrescue.domain.enums.ForecastConfidence;
@@ -24,6 +17,15 @@ import org.mockito.ArgumentCaptor;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyMap;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 class GeminiDemandForecastStrategyTest {
 

@@ -86,7 +86,24 @@ instances/
 - Título e descrição do Swagger configuráveis por instância.
 
 Todos os padrões (políticas, regras, horizonte) são registrados por auto-configuration, e um bean
-da instância substitui o padrão do framework.
+da instância substitui o padrão do framework (até a E8, que os removeu).
+
+### E8 — Configuração tipada e hot spots sem implementação padrão
+- As configurações do núcleo passam a ser lidas de `perishrescue.*` por `PerishRescueProperties`
+  e `PerishRescueWebProperties`, no lugar dos `@Value` espalhados. As chaves `app.*` foram
+  renomeadas (as variáveis de ambiente continuam as mesmas).
+- O framework **não traz mais implementação de nenhum hot spot**: cada instância implementa
+  `PricingPolicy`, `RescueRule`, `ForecastHorizon`, `DemandForecastStrategy`, `RiskCalculator`,
+  `DiscountRecommendationStrategy` e `SurplusDestinationStrategy`; sem elas a aplicação não sobe.
+  Só ficam no núcleo os padrões de infraestrutura (relógio e publicador de eventos).
+- Removidos do framework: `StepwiseDepreciationPolicy`, `DeadlineForecastHorizon` e
+  `MinimumLotRule`.
+- Movidos para a FoodRescue: `HistoricalAverageForecastStrategy`, `GeminiDemandForecastStrategy`,
+  `GeminiClient`, `SurplusRatioRiskCalculator`, `RiskWeightedDiscountStrategy`,
+  `DiscountThenPriorityStrategy`, `QuotaPerBeneficiaryRule` e `PickupWindowRule`, declarados em
+  `FoodRescueStrategiesConfiguration` e configurados por `FoodRescueProperties` (`foodrescue.*`).
+- `FoodItemPricingPolicy` calcula o desconto sozinha, sem outra `PricingPolicy` dentro dela, e
+  desembrulha o proxy do Hibernate antes de checar a sacola-surpresa.
 
 ### Correções após revisão
 - `RescueContext` ignora atributos nulos em vez de falhar com HTTP 500.
@@ -119,7 +136,7 @@ Os changelogs do núcleo mudaram (o master virou `perishrescue-master.xml`) e a 
 as tabelas de `FoodItem`. **É preciso recriar o banco:** `docker compose down -v`.
 
 ### Testes
-372 testes, todos passando (`mvn test`).
+370 testes, todos passando (`mvn test`).
 
 ### Pendências conhecidas
 - **Baixa concorrente de estoque:** `PerishableResource` ainda não tem `@Version`, então duas

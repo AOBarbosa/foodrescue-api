@@ -16,9 +16,8 @@ import java.util.Optional;
  *
  * <p>The kernel's own invariants (positive quantity, open offer, enough units)
  * are not rules: they always run and cannot be switched off. The framework
- * ships reusable rules ({@link QuotaPerBeneficiaryRule},
- * {@link PickupWindowRule}, {@link MinimumLotRule}) for instances to declare
- * as beans with their own parameters.</p>
+ * ships no rule: each instance implements and declares its own as beans
+ * (none means no restriction beyond the invariants).</p>
  *
  * @author Clovis Medeiros
  * @since 1.0.0

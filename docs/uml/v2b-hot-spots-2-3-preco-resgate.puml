@@ -36,19 +36,6 @@ package "PerishRescue (framework)" as FW {
         + now : LocalDateTime {readOnly}
         + optionalBeneficiary() : Beneficiary [0..1]
       }
-
-      class StepwiseDepreciationPolicy {
-        - reference : TimeReference {readOnly}
-        - unit : ChronoUnit {readOnly}
-        - steps : NavigableMap<K → Integer, V → Percentage> {readOnly}
-        + discountFor(context : PricingContext) : Percentage
-        + {static} parseSteps(spec : String) : Map<K → Integer, V → Percentage>
-      }
-
-      enum TimeReference <<enumeration>> {
-        UNTIL_DEADLINE
-        SINCE_START
-      }
     }
 
     package rescue {
@@ -65,20 +52,6 @@ package "PerishRescue (framework)" as FW {
         + attributes : Map<K → String, V → Object> {readOnly}
       }
 
-      class MinimumLotRule {
-        - minUnits : Integer {readOnly}
-        + check(context : RescueContext) : ValidationError [0..1]
-      }
-
-      class PickupWindowRule {
-        + check(context : RescueContext) : ValidationError [0..1]
-      }
-
-      class QuotaPerBeneficiaryRule {
-        - maxUnits : Integer {readOnly}
-        + check(context : RescueContext) : ValidationError [0..1]
-      }
-
       interface ReservationHistory <<interface>> {
         + unitsReservedBy(beneficiaryId : Integer, from : LocalDateTime, to : LocalDateTime) : Integer
       }
@@ -88,12 +61,6 @@ package "PerishRescue (framework)" as FW {
       }
     }
 
-    package autoconfigure {
-      class PerishRescueDefaultsAutoConfiguration {
-        + stepwiseDepreciationPolicy(reference : TimeReference, unit : ChronoUnit, steps : String) : PricingPolicy
-        + deadlineForecastHorizon(granularity : ChronoUnit) : ForecastHorizon
-      }
-    }
   }
 }
 
@@ -101,6 +68,10 @@ package "FoodRescue (instância)" as INST {
 
   class FoodItemPricingPolicy {
     ~ {static} SURPRISE_BAG_DISCOUNT : Percentage = 75 {readOnly}
+    ~ {static} LAST_HOURS_DISCOUNT : Percentage = 30 {readOnly}
+    ~ {static} LAST_HOUR_DISCOUNT : Percentage = 70 {readOnly}
+    ~ {static} LAST_HOURS : Duration = 4h {readOnly}
+    ~ {static} LAST_HOUR : Duration = 1h {readOnly}
     + discountFor(context : PricingContext) : Percentage
   }
 
@@ -109,6 +80,15 @@ package "FoodRescue (instância)" as INST {
     + dailyQuotaPerCpf() : RescueRule
     + pickupWithinBusinessHours() : RescueRule
   }
+
+  class QuotaPerBeneficiaryRule {
+    - maxUnits : Integer {readOnly}
+    + check(context : RescueContext) : ValidationError [0..1]
+  }
+
+  class PickupWindowRule {
+    + check(context : RescueContext) : ValidationError [0..1]
+  }
 }
 
 ' ======================================================= HOT SPOT 2: preco
@@ -116,18 +96,12 @@ OfferService "0..*" --> "-priceCalculator\n1" PriceCalculator
 ReservationService "0..*" --> "-priceCalculator\n1" PriceCalculator
 PriceCalculator "0..*" --> "-pricingPolicy\n1" PricingPolicy
 PricingPolicy ..> PricingContext : <<use>>
-PricingPolicy <|.. StepwiseDepreciationPolicy
 PricingPolicy <|.. FoodItemPricingPolicy
-StepwiseDepreciationPolicy +-- TimeReference
-FoodItemPricingPolicy *--> "-hoursUntilClosing\n1" PricingPolicy
-FoodItemPricingPolicy ..> StepwiseDepreciationPolicy : <<instantiate>>
-PerishRescueDefaultsAutoConfiguration ..> StepwiseDepreciationPolicy : <<instantiate>>
 
 ' ===================================================== HOT SPOT 3: resgate
 ReservationService "0..*" --> "-rescueRules\n0..*" RescueRule
 ReservationService "0..*" --> "-reservationHistory\n1" ReservationHistory
 RescueRule ..> RescueContext : <<use>>
-RescueRule <|.. MinimumLotRule
 RescueRule <|.. PickupWindowRule
 RescueRule <|.. QuotaPerBeneficiaryRule
 RescueContext "0..*" --> "+history\n1" ReservationHistory
@@ -146,9 +120,9 @@ end note
 
 note right of FoodItemPricingPolicy
   surpriseBag → 75% de desconto;
-  senão delega a hoursUntilClosing
-  (Stepwise UNTIL_DEADLINE em HOURS:
-   faltando 4h → 30%, 1h → 70%).
+  senão, pelo tempo até o prazo crítico:
+  faltando ≤ 4h → 30%, ≤ 1h → 70%.
+  Calcula sozinha, sem outra política dentro.
 end note
 
 note left of ReservationService
@@ -163,11 +137,10 @@ note right of FoodRescueRulesConfiguration
   de funcionamento.
 end note
 
-note right of PerishRescueDefaultsAutoConfiguration
-  Padrões criados só se a instância não declarar
-  o próprio bean (@ConditionalOnMissingBean).
-  FoodRescue declara FoodItemPricingPolicy, então
-  a StepwiseDepreciationPolicy padrão não é criada.
+note bottom of PricingPolicy
+  O framework não traz implementação
+  padrão: toda instância declara a sua
+  PricingPolicy e as suas RescueRule.
 end note
 
 @enduml

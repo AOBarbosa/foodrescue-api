@@ -1,7 +1,11 @@
-package br.com.seudominio.perishrescue.business.forecast;
+package br.com.seudominio.foodrescue.forecast;
 
-import br.com.seudominio.perishrescue.business.ai.GeminiClient;
-import br.com.seudominio.perishrescue.business.ai.GeminiException;
+import br.com.seudominio.foodrescue.ai.GeminiClient;
+import br.com.seudominio.foodrescue.ai.GeminiException;
+import br.com.seudominio.perishrescue.business.forecast.DemandForecastStrategy;
+import br.com.seudominio.perishrescue.business.forecast.ForecastContext;
+import br.com.seudominio.perishrescue.business.forecast.ForecastResult;
+import br.com.seudominio.perishrescue.business.forecast.ForecastWindow;
 import br.com.seudominio.perishrescue.domain.entities.Sale;
 import br.com.seudominio.perishrescue.domain.enums.ForecastConfidence;
 
@@ -9,9 +13,6 @@ import com.fasterxml.jackson.databind.JsonNode;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.context.annotation.Primary;
-import org.springframework.stereotype.Component;
 
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -37,14 +38,11 @@ import java.util.TreeMap;
  * ({@code perishrescue.forecast.business-description}) and the period comes
  * from the instance's {@link ForecastWindow} (rest of today, or several days).</p>
  *
- * <p>Active when {@code app.forecast.provider=gemini}.</p>
+ * <p>Active when {@code foodrescue.forecast.provider=gemini}.</p>
  *
  * @author Andre Barbosa
  * @since 1.0.0
  */
-@Component
-@Primary
-@ConditionalOnProperty(name = "app.forecast.provider", havingValue = "gemini")
 public class GeminiDemandForecastStrategy implements DemandForecastStrategy {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(GeminiDemandForecastStrategy.class);
