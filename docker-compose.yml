@@ -33,5 +33,26 @@ services:
     ports:
       - "8080:8080"
 
+  # FloRescue (instance 2) keeps its own database, so both instances can run side by side.
+  # Run the API locally: mvn -f instances/florescue spring-boot:run (port 8081).
+  florescue-db:
+    image: postgres:16-alpine
+    container_name: florescue-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: florescue
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5434:5432"
+    volumes:
+      - florescue-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d florescue"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
 volumes:
   foodrescue-db-data:
+  florescue-db-data:

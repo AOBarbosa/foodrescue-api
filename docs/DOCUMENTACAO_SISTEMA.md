@@ -57,7 +57,8 @@ framework/                       o kernel PerishRescue
   perishrescue-business          serviços, hot spots, estratégias, eventos, agendadores, validadores
   perishrescue-rest              controllers, segurança JWT, tratamento de erros, @EnablePerishRescue
 instances/
-  foodrescue                     aplicação executável (Spring Boot) com FoodItem e políticas de comida
+  foodrescue                     instância 1: aplicação executável com FoodItem e políticas de comida
+  florescue                      instância 2: aplicação executável com FlowerItem e políticas de floricultura
 ```
 
 Direção das dependências (um módulo nunca depende de um que está acima na lista):
@@ -65,6 +66,7 @@ Direção das dependências (um módulo nunca depende de um que está acima na l
 ```mermaid
 flowchart LR
     foodrescue --> rest --> business --> persistence --> domain --> core
+    florescue --> rest
 ```
 
 | Módulo | Conteúdo principal |
@@ -75,6 +77,7 @@ flowchart LR
 | `perishrescue-business` | `GenericService<E,D>` e serviços por agregado; `PriceCalculator`; regras de resgate; previsão; risco; estratégias de desconto/destino (só as interfaces); eventos; agendadores; validadores; `PerishRescueProperties` |
 | `perishrescue-rest` | Controllers, `ApiResponse`/`ApiError`, `RestExceptionHandler`, `SecurityConfig`, JWT, `OpenApiConfig`, `EnablePerishRescue` |
 | `foodrescue` | `FoodRescueApplication`, `FoodItem`, implementação de **todos** os hot spots (`FoodItemPricingPolicy`, `FoodRescueRulesConfiguration` + regras, `FoodItemForecastHorizon`, estratégias de previsão/risco/desconto/destino em `FoodRescueStrategiesConfiguration`, cliente Gemini), `FoodRescueProperties`, `FoodItemController`, changelog próprio, `application.properties` |
+| `florescue` | `FloRescueApplication`, `FlowerItem`, implementação de todos os hot spots (`FlowerPricingPolicy`, `FloRescueRulesConfiguration` + regras, `FlowerForecastHorizon`, estratégias em `FloRescueStrategiesConfiguration`), `FloRescueProperties`, `FlowerItemController`, changelog próprio, `application.properties` (porta 8081) |
 
 Regra: código do framework **nunca** importa de `instances/`.
 
@@ -799,6 +802,10 @@ docker compose up -d db
 mvn -B install -DskipTests                 # instala os módulos do framework no repositório local
 mvn -f instances/foodrescue spring-boot:run
 
+# FloRescue (instância 2): banco próprio na porta 5434, API na porta 8081
+docker compose up -d florescue-db
+mvn -f instances/florescue spring-boot:run
+
 # popular dados de demonstração (apaga as tabelas da aplicação antes!)
 # ATENÇÃO: o seed.sh ainda usa o esquema da Fase 1 e falha no banco atual (ver CHANGELOG)
 ./seed.sh
@@ -812,7 +819,7 @@ Swagger UI: `http://localhost:8080/swagger-ui.html`. Para previsão com IA, defi
 
 Testes: há suítes em `core`, `domain`, `business` e `rest`. O kernel é testado **sem
 nenhuma instância**, usando `domain.testsupport.TestResource` (publicado como *test-jar*);
-`FoodRescueApplicationTest` sobe o contexto inteiro em H2 e falha se a ligação
+`FoodRescueApplicationTest` e `FloRescueApplicationTest` sobem o contexto inteiro de cada instância em H2 e falha se a ligação
 framework↔instância quebrar. O CI (`.github/workflows/ci.yml`) roda `mvn -B verify` em push e
 PR para `main`/`develop`.
 
@@ -831,6 +838,27 @@ PR para `main`/`develop`.
    instância, que inclui o master do kernel.
 7. Reagir a eventos de domínio (`@TransactionalEventListener`) para comportamento extra, sem
    mexer no fluxo congelado.
+
+### 14.1 Exemplo: a instância FloRescue (floricultura)
+
+A segunda instância segue esses passos em `instances/florescue`. Ela resgata flores de corte,
+plantas em vaso e arranjos antes de murcharem. A diferença principal para o FoodRescue é a escala
+de tempo: a flor perde valor **por dia desde o corte**, e não por hora até o fechamento.
+
+| Hot spot | FoodRescue | FloRescue |
+|---|---|---|
+| 1. Recurso | `FoodItem`: prazo = fechamento de hoje (ou a validade) | `FlowerItem`: espécie, tipo (`CUT_FLOWER`, `POTTED_PLANT`, `ARRANGEMENT`), data de corte e vida em vaso. A vida começa no corte (`lifecycleStart()`); o prazo é o fechamento no último dia da vida em vaso (ou a validade, se vier antes) |
+| 2. Preço | `FoodItemPricingPolicy`: 75% na sacola-surpresa; 30% a 4h e 70% a 1h do fechamento | `FlowerPricingPolicy`: 20%, 40% e 60% quando 50%, 75% e 90% da vida em vaso já passaram; 50% no dia seguinte a uma data comemorativa (`FlowerHolidays`: 8/3, Dia das Mães, 12/6 e 2/11); vale o maior |
+| 3. Regras | 3 unidades por CPF por dia; retirada no horário | `BunchSizeRule` (flor de corte só em maços de 5 hastes), `PickupBeforeClosingRule` (flor de corte reservada até 1h antes do fechamento, para a retirada ser no mesmo dia) e `BusinessHoursRule` |
+| 4. Horizonte | hora a hora até o fechamento | `FlowerForecastHorizon`: dia a dia até o fim da vida em vaso |
+| Previsão | média por dia da semana e hora, ou Gemini | `DailyAverageForecastStrategy`: média diária × dias restantes |
+| Risco | fração do estoque que deve sobrar | `SurplusShareRiskCalculator`: a mesma fração (flor murcha não vende a nenhum preço) |
+| Desconto recomendado | risco × fator + bônus nas últimas horas | `VaseLifeDiscountStrategy`: risco × fator + bônus no último dia |
+| Destino do excedente | desconto em passos, depois destaque prioritário (doação opcional) | `DonateFirstStrategy`: desconto em passos até 40%, depois **doação**, sem destaque |
+
+As configurações próprias ficam em `florescue.*` (`FloRescueProperties`): tamanho do maço,
+margem antes do fechamento, fator de risco, bônus, desconto máximo, passo e limite para doação.
+Como o horizonte é em dias, `perishrescue.surplus.window=1` significa "o último dia".
 
 ## 15. Mapa dos diagramas UML
 

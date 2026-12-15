@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+    http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.20.xsd">
+
+    <!-- FlowerItem extends PerishableResource with JOINED inheritance:
+         flower_items holds only the flower-specific columns and its primary
+         key is also a foreign key to resources(id). -->
+    <changeSet id="florescue-0001-1-create-flower-items-table" author="andre.barbosa">
+        <createTable tableName="flower_items">
+            <column name="id" type="BIGINT">
+                <constraints primaryKey="true" primaryKeyName="flower_items_pkey" nullable="false"
+                             foreignKeyName="fk_flower_items_resource" references="resources(id)"/>
+            </column>
+            <column name="species" type="VARCHAR(100)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="flower_type" type="VARCHAR(20)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="harvest_date" type="DATE">
+                <constraints nullable="false"/>
+            </column>
+            <column name="vase_life_days" type="INT">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <sql>
+            ALTER TABLE flower_items ADD CONSTRAINT flower_items_flower_type_check
+                CHECK (flower_type IN ('CUT_FLOWER', 'POTTED_PLANT', 'ARRANGEMENT'));
+            ALTER TABLE flower_items ADD CONSTRAINT flower_items_vase_life_days_check
+                CHECK (vase_life_days > 0);
+        </sql>
+    </changeSet>
+
+    <!-- Envers audit table: one row per revision of a flower item (the shared
+         part lives in resources_aud) and references resources_aud(rev, id). -->
+    <changeSet id="florescue-0001-2-create-flower-items-aud-table" author="andre.barbosa">
+        <createTable tableName="flower_items_aud">
+            <column name="rev" type="INT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="id" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="species" type="VARCHAR(100)"/>
+            <column name="flower_type" type="VARCHAR(20)"/>
+            <column name="harvest_date" type="DATE"/>
+            <column name="vase_life_days" type="INT"/>
+        </createTable>
+        <addPrimaryKey tableName="flower_items_aud" columnNames="rev, id" constraintName="flower_items_aud_pkey"/>
+        <addForeignKeyConstraint baseTableName="flower_items_aud" baseColumnNames="rev, id"
+                                 referencedTableName="resources_aud" referencedColumnNames="rev, id"
+                                 constraintName="fk_flower_items_aud_resources_aud"/>
+    </changeSet>
+
+</databaseChangeLog>

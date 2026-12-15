@@ -22,7 +22,8 @@ framework/            the PerishRescue kernel (no instance-specific code may imp
   perishrescue-business
   perishrescue-rest
 instances/
-  foodrescue          instance 1: the runnable Spring Boot application
+  foodrescue          instance 1: food (runnable Spring Boot application, port 8080)
+  florescue           instance 2: flowers and plants (runnable Spring Boot application, port 8081)
 ```
 
 | Module | Package | Contains |

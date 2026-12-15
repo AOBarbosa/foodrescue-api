@@ -26,6 +26,7 @@
         <module>framework/perishrescue-business</module>
         <module>framework/perishrescue-rest</module>
         <module>instances/foodrescue</module>
+        <module>instances/florescue</module>
     </modules>
 
     <properties>
