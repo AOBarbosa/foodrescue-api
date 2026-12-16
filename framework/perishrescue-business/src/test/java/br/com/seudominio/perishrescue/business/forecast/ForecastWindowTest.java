@@ -2,6 +2,7 @@ package br.com.seudominio.perishrescue.business.forecast;
 
 import org.junit.jupiter.api.Test;
 
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 
@@ -24,5 +25,15 @@ class ForecastWindowTest {
         assertThat(untilClosing.isSameDay()).isTrue();
         assertThat(untilClosing.isOver()).isFalse();
         assertThat(new ForecastWindow(NOW, NOW.minusMinutes(1), ChronoUnit.HOURS).isOver()).isTrue();
+    }
+
+    @Test
+    void aWindowInWeeksMeasuresWholeWeeks() {
+        ForecastWindow untilExpiry = new ForecastWindow(NOW, NOW.plusDays(20), ChronoUnit.WEEKS);
+
+        assertThat(untilExpiry.remainingUnits()).isEqualTo(2);
+        assertThat(untilExpiry.lengthOf(3)).isEqualTo(Duration.ofDays(21));
+        assertThat(untilExpiry.isWithin(3)).isTrue();
+        assertThat(untilExpiry.isWithin(2)).isFalse();
     }
 }

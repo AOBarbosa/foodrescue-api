@@ -59,6 +59,7 @@ framework/                       o kernel PerishRescue
 instances/
   foodrescue                     instância 1: aplicação executável com FoodItem e políticas de comida
   florescue                      instância 2: aplicação executável com FlowerItem e políticas de floricultura
+  pharmarescue                   instância 3: aplicação executável com MedicineItem e políticas de farmácia
 ```
 
 Direção das dependências (um módulo nunca depende de um que está acima na lista):
@@ -67,6 +68,7 @@ Direção das dependências (um módulo nunca depende de um que está acima na l
 flowchart LR
     foodrescue --> rest --> business --> persistence --> domain --> core
     florescue --> rest
+    pharmarescue --> rest
 ```
 
 | Módulo | Conteúdo principal |
@@ -78,6 +80,7 @@ flowchart LR
 | `perishrescue-rest` | Controllers, `ApiResponse`/`ApiError`, `RestExceptionHandler`, `SecurityConfig`, JWT, `OpenApiConfig`, `EnablePerishRescue` |
 | `foodrescue` | `FoodRescueApplication`, `FoodItem`, implementação de **todos** os hot spots (`FoodItemPricingPolicy`, `FoodRescueRulesConfiguration` + regras, `FoodItemForecastHorizon`, estratégias de previsão/risco/desconto/destino em `FoodRescueStrategiesConfiguration`, cliente Gemini), `FoodRescueProperties`, `FoodItemController`, changelog próprio, `application.properties` |
 | `florescue` | `FloRescueApplication`, `FlowerItem`, implementação de todos os hot spots (`FlowerPricingPolicy`, `FloRescueRulesConfiguration` + regras, `FlowerForecastHorizon`, estratégias em `FloRescueStrategiesConfiguration`), `FloRescueProperties`, `FlowerItemController`, changelog próprio, `application.properties` (porta 8081) |
+| `pharmarescue` | `PharmaRescueApplication`, `MedicineItem`, implementação de todos os hot spots (`MedicinePricingPolicy`, `PharmaRescueRulesConfiguration` + regras, `MedicineForecastHorizon`, estratégias em `PharmaRescueStrategiesConfiguration`), `PharmaRescueProperties`, `MedicineItemController`, changelog próprio, `application.properties` (porta 8082) |
 
 Regra: código do framework **nunca** importa de `instances/`.
 
@@ -806,6 +809,10 @@ mvn -f instances/foodrescue spring-boot:run
 docker compose up -d florescue-db
 mvn -f instances/florescue spring-boot:run
 
+# PharmaRescue (instância 3): banco próprio na porta 5435, API na porta 8082
+docker compose up -d pharmarescue-db
+mvn -f instances/pharmarescue spring-boot:run
+
 # popular dados de demonstração (apaga as tabelas da aplicação antes!)
 # ATENÇÃO: o seed.sh ainda usa o esquema da Fase 1 e falha no banco atual (ver CHANGELOG)
 ./seed.sh
@@ -819,7 +826,7 @@ Swagger UI: `http://localhost:8080/swagger-ui.html`. Para previsão com IA, defi
 
 Testes: há suítes em `core`, `domain`, `business` e `rest`. O kernel é testado **sem
 nenhuma instância**, usando `domain.testsupport.TestResource` (publicado como *test-jar*);
-`FoodRescueApplicationTest` e `FloRescueApplicationTest` sobem o contexto inteiro de cada instância em H2 e falha se a ligação
+`FoodRescueApplicationTest`, `FloRescueApplicationTest` e `PharmaRescueApplicationTest` sobem o contexto inteiro de cada instância em H2 e falha se a ligação
 framework↔instância quebrar. O CI (`.github/workflows/ci.yml`) roda `mvn -B verify` em push e
 PR para `main`/`develop`.
 
@@ -859,6 +866,33 @@ de tempo: a flor perde valor **por dia desde o corte**, e não por hora até o f
 As configurações próprias ficam em `florescue.*` (`FloRescueProperties`): tamanho do maço,
 margem antes do fechamento, fator de risco, bônus, desconto máximo, passo e limite para doação.
 Como o horizonte é em dias, `perishrescue.surplus.window=1` significa "o último dia".
+
+### 14.2 Exemplo: a instância PharmaRescue (farmácia)
+
+A terceira instância, em `instances/pharmarescue`, repassa medicamentos perto do vencimento. A
+diferença principal é a **restrição legal**: medicamento de tarja vermelha só sai com o número da
+receita, e controlado (tarja preta) não pode nem ser cadastrado. Cada hot spot usa um mecanismo
+que as outras duas instâncias não usam:
+
+| Hot spot | FoodRescue | FloRescue | PharmaRescue (mecanismo próprio) |
+|---|---|---|---|
+| 1. Recurso | prazo no fechamento de hoje | prazo no fechamento do último dia da vida em vaso | `MedicineItem`: validade em **mês/ano**, como na caixa ("VAL 03/2027", `YearMonth`). Prazo = fim do mês da validade menos 30 dias, às 23:59, **sem depender do horário da farmácia**. Tarja preta é recusada no cadastro (Bean Validation) |
+| 2. Preço | degraus por horas até o fechamento + sacola-surpresa | degraus pela fração da vida em vaso + datas comemorativas | `MedicinePricingPolicy`: **curva contínua** (sem degraus), de 0% com 120 dias ou mais até 40% no prazo, mais 10 pontos enquanto o lote tiver 30 unidades ou mais: o único preço que lê o **estoque** |
+| 3. Regras | cota de unidades por CPF/dia; horário | maços; antes do fechamento; horário | `PrescriptionRequiredRule` (tarja vermelha exige `attributes.prescriptionNumber`) e `OnePerActiveIngredientRule`: no máximo **uma reserva aberta por princípio ativo** por CPF, em qualquer farmácia, com consulta JPA própria (`TREAT ... AS MedicineItem`) |
+| 4. Horizonte | de agora até o fechamento, em horas | de agora até o fim da vida em vaso, em dias | `MedicineForecastHorizon`: **janela fixa rolante** das próximas 4 semanas (ou até o prazo, se vier antes), em semanas |
+| Previsão | média por dia da semana e hora, ou Gemini | média diária | `WeightedWeeklyForecastStrategy`: média semanal **ponderada** (a semana mais recente pesa mais), que capta tendência |
+| Risco | fração do estoque que sobra | a mesma fração | `SafetyStockRiskCalculator`: só conta como excedente o que sobra **acima do estoque de segurança** (5 unidades) |
+| Desconto recomendado | risco × fator + bônus de tempo | risco × fator + bônus no último dia | `RiskBandDiscountStrategy`: **faixas** de risco (abaixo de 40%, de 40% a 70%, 70% ou mais) com 10%, 20% e 35% |
+| Destino do excedente | desconto, depois destaque | desconto, depois doação | `PriorityFirstStrategy`: destaque enquanto faltam mais de 2 semanas, desconto em passos só nas 2 últimas, e **nunca doação** |
+
+As configurações próprias ficam em `pharmarescue.*` (`PharmaRescueProperties`): estoque de
+segurança, passo, desconto máximo e semanas de desconto do excedente. Como a janela tem no máximo
+4 semanas, `perishrescue.surplus.window=4` faz o excedente ser reavaliado só quando o prazo está a
+menos de 4 semanas.
+
+A janela em semanas revelou um bug no núcleo: `Duration.of(n, WEEKS)` lança exceção, porque a
+semana é uma unidade de duração estimada no Java. `ForecastWindow.lengthOf(n)` passou a calcular
+esse comprimento, e `isWithin` e a reavaliação do excedente usam o novo método.
 
 ## 15. Mapa dos diagramas UML
 

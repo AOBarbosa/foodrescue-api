@@ -123,6 +123,8 @@ O **FloRescue** resgata flores e plantas antes de murcharem. A diferença princi
 
 ## Instância Farmácia (Clovis)
 
+**Status:** implementada na branch `feat/instancia-farmacia`. Ver a seção 14.2 de `docs/DOCUMENTACAO_SISTEMA.md`. A implementação foi além da proposta abaixo para que cada hot spot use um mecanismo próprio: validade em mês/ano, preço em curva contínua que lê o estoque, uma reserva aberta por princípio ativo (no lugar da cota mensal), janela rolante de 4 semanas e estratégias com média ponderada, estoque de segurança e faixas de risco. O controlado é recusado já no cadastro, e a janela em semanas pediu uma correção no núcleo (`ForecastWindow.lengthOf`).
+
 O **PharmaRescue** repassa medicamentos e produtos de farmácia perto do vencimento. A diferença principal para as outras instâncias é que a regra de resgate tem **restrição legal**: medicamento com receita exige o número da receita, e controlado não pode ser ofertado. Módulo `instances/pharmarescue`, rota `/medicines`.
 
 | Hot spot | Proposta | Diferença para as outras instâncias |

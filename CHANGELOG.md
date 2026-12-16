@@ -34,6 +34,38 @@ plantas em vaso e arranjos antes de murcharem. Nenhuma linha do framework mudou.
 Detalhes e comparação com o FoodRescue: seção 14.1 de
 [`docs/DOCUMENTACAO_SISTEMA.md`](docs/DOCUMENTACAO_SISTEMA.md).
 
+### PharmaRescue (farmácia)
+
+Terceira instância do framework, em `instances/pharmarescue` (pacote `br.com.seudominio.pharmarescue`,
+rota `/medicines`, porta 8082, banco próprio `pharmarescue-db` na porta 5435). Repassa medicamentos
+perto do vencimento. Cada hot spot usa um mecanismo que as outras instâncias não usam.
+
+- **Recurso:** `MedicineItem` (princípio ativo, lote, validade em mês/ano e tarja). O prazo é o fim
+  do mês da validade menos 30 dias, sem depender do horário da farmácia. Medicamento controlado
+  (tarja preta) é recusado no cadastro, por Bean Validation.
+- **Preço:** `MedicinePricingPolicy`, uma curva contínua de 0% (120 dias ou mais) a 40% (no prazo),
+  mais 10 pontos para lotes com 30 unidades ou mais.
+- **Regras:** `PrescriptionRequiredRule` (tarja vermelha exige o número da receita nos `attributes`
+  da reserva) e `OnePerActiveIngredientRule` (uma reserva aberta por princípio ativo por CPF, com
+  consulta JPA própria).
+- **Horizonte:** `MedicineForecastHorizon`, janela rolante das próximas 4 semanas, em semanas.
+- **Estratégias:** `WeightedWeeklyForecastStrategy` (média semanal ponderada),
+  `SafetyStockRiskCalculator` (estoque de segurança não conta como excedente),
+  `RiskBandDiscountStrategy` (desconto por faixa de risco) e `PriorityFirstStrategy` (destaque
+  primeiro, desconto só nas últimas 2 semanas e nunca doação).
+- **Configuração:** `PharmaRescueProperties` (`pharmarescue.*`).
+- **Banco:** changelog `0001-create-medicine-item-tables.xml` (`medicine_items` e
+  `medicine_items_aud`). O `PharmaRescueSchemaTest` aplica os changelogs reais em H2 no modo
+  PostgreSQL e sobe o contexto com `ddl-auto=validate`.
+- **Correção no framework:** `ForecastWindow.lengthOf(n)`. `Duration.of(n, WEEKS)` lança exceção
+  (a semana é uma unidade estimada no Java), o que quebrava `isWithin` e a reavaliação do excedente
+  com uma janela em semanas.
+- **Testes:** 35 novos (34 da instância e 1 do núcleo). O projeto passa a ter 446 testes,
+  todos passando.
+
+Detalhes e comparação com as outras instâncias: seção 14.2 de
+[`docs/DOCUMENTACAO_SISTEMA.md`](docs/DOCUMENTACAO_SISTEMA.md).
+
 ---
 
 ## Fase 2 — Framework PerishRescue com FoodRescue como instância
