@@ -1,0 +1,91 @@
+@startuml v3f-estrategias
+' =============================================================================
+'  V3f - As quatro estrategias que completam os pontos flexiveis: previsao de
+'        demanda, risco de desperdicio, desconto recomendado e destino do
+'        excedente. O nucleo nao traz nenhuma implementacao padrao (E8): cada
+'        instancia declara as quatro. Agrupado por estrategia; a cor e o
+'        estereotipo dizem de qual instancia e cada implementacao.
+' =============================================================================
+!include style-v3.iuml
+
+title V3f · Estratégias — previsão, risco, desconto e destino do excedente
+
+package "Previsão de demanda" {
+  class DemandForecastService <<ponto fixo>>
+  interface DemandForecastStrategy <<interface>> <<ponto flexível>> {
+    + forecast(context : ForecastContext) : ForecastResult
+  }
+  class GeminiDemandForecastStrategy <<FoodRescue>>
+  class HistoricalAverageForecastStrategy <<FoodRescue>>
+  class DailyAverageForecastStrategy <<FloRescue>>
+  class WeightedWeeklyForecastStrategy <<PharmaRescue>>
+}
+
+package "Risco de desperdício" {
+  class WasteRiskService <<ponto fixo>>
+  interface RiskCalculator <<interface>> <<ponto flexível>> {
+    + calculate(stock : Integer, predicted : Integer) : Percentage
+  }
+  class SurplusRatioRiskCalculator <<FoodRescue>>
+  class SurplusShareRiskCalculator <<FloRescue>>
+  class SafetyStockRiskCalculator <<PharmaRescue>>
+}
+
+package "Desconto recomendado" {
+  class "AiRecommendationService" as AiDiscount <<ponto fixo>>
+  interface DiscountRecommendationStrategy <<interface>> <<ponto flexível>> {
+    + suggest(context : DiscountContext) : Percentage
+  }
+  class RiskWeightedDiscountStrategy <<FoodRescue>>
+  class VaseLifeDiscountStrategy <<FloRescue>>
+  class RiskBandDiscountStrategy <<PharmaRescue>>
+}
+
+package "Destino do excedente" {
+  class "AiRecommendationService " as AiSurplus <<ponto fixo>>
+  interface SurplusDestinationStrategy <<interface>> <<ponto flexível>> {
+    + decide(context : SurplusContext) : SurplusDecision
+  }
+  class DiscountThenPriorityStrategy <<FoodRescue>>
+  class DonateFirstStrategy <<FloRescue>>
+  class PriorityFirstStrategy <<PharmaRescue>>
+}
+
+DemandForecastService --> DemandForecastStrategy
+WasteRiskService --> RiskCalculator
+AiDiscount --> DiscountRecommendationStrategy
+AiSurplus --> SurplusDestinationStrategy
+
+GeminiDemandForecastStrategy .up.|> DemandForecastStrategy
+HistoricalAverageForecastStrategy .up.|> DemandForecastStrategy
+DailyAverageForecastStrategy .up.|> DemandForecastStrategy
+WeightedWeeklyForecastStrategy .up.|> DemandForecastStrategy
+GeminiDemandForecastStrategy -right-> HistoricalAverageForecastStrategy : fallback
+
+SurplusRatioRiskCalculator .up.|> RiskCalculator
+SurplusShareRiskCalculator .up.|> RiskCalculator
+SafetyStockRiskCalculator .up.|> RiskCalculator
+
+RiskWeightedDiscountStrategy .up.|> DiscountRecommendationStrategy
+VaseLifeDiscountStrategy .up.|> DiscountRecommendationStrategy
+RiskBandDiscountStrategy .up.|> DiscountRecommendationStrategy
+
+DiscountThenPriorityStrategy .up.|> SurplusDestinationStrategy
+DonateFirstStrategy .up.|> SurplusDestinationStrategy
+PriorityFirstStrategy .up.|> SurplusDestinationStrategy
+
+note bottom of DonateFirstStrategy
+  desconto em passos até 40%,
+  depois doação (sem destaque)
+end note
+note bottom of PriorityFirstStrategy
+  destaque primeiro; desconto só
+  nas 2 últimas semanas; nunca doa
+end note
+note bottom of DiscountThenPriorityStrategy
+  desconto em passos,
+  depois destaque prioritário
+end note
+
+!include legend-v3.iuml
+@enduml

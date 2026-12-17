@@ -1,0 +1,91 @@
+@startuml v3c-ponto-flexivel-2-preco
+' =============================================================================
+'  V3c - Ponto flexivel 2: a precificacao. Tres pontos fixos chamam o
+'        PriceCalculator, que tambem e fixo (teto de desconto, preco nunca
+'        sobe, preco da reserva congelado) e pergunta o desconto a PricingPolicy
+'        da instancia.
+' =============================================================================
+!include style-v3.iuml
+
+title V3c · Ponto flexível 2 — precificação
+
+package "PerishRescue (núcleo)" {
+  class OfferService <<ponto fixo>> {
+    + createOffer(request, offererId) : OfferDTO
+    + repriceOpenOffers() : Integer
+  }
+  class ReservationService <<ponto fixo>> {
+    + reserve(offerId, beneficiaryId, quantity, attributes) : ReservationDTO
+  }
+  class RepricingScheduler <<ponto fixo>> {
+    + reprice()
+  }
+  class PriceCalculator <<ponto fixo>> {
+    - maxDiscount : Real {readOnly}
+    + offerPrice(resource, askingPrice : Money, now) : Money
+    + unitPriceFor(offer, beneficiary, now) : Money
+  }
+  interface PricingPolicy <<interface>> <<ponto flexível>> {
+    + discountFor(context : PricingContext) : Percentage
+  }
+  class PricingContext <<dataType>> {
+    + resource : PerishableResource
+    + beneficiary : Beneficiary [0..1]
+    + now : LocalDateTime
+  }
+}
+
+package "FoodRescue" {
+  class FoodItemPricingPolicy <<FoodRescue>> {
+    + discountFor(context) : Percentage
+  }
+}
+package "FloRescue" {
+  class FlowerPricingPolicy <<FloRescue>> {
+    + discountFor(context) : Percentage
+  }
+  class FlowerHolidays <<FloRescue>> <<utility>> {
+    + isDayAfterHoliday(date : LocalDate) : Boolean
+    + mothersDay(year : Integer) : LocalDate
+  }
+}
+package "PharmaRescue" {
+  class MedicinePricingPolicy <<PharmaRescue>> {
+    + discountFor(context) : Percentage
+  }
+}
+
+OfferService ..> PriceCalculator : publicar oferta
+RepricingScheduler ..> OfferService : a cada intervalo
+ReservationService ..> PriceCalculator : congela o preço\nna reserva
+PriceCalculator --> "1" PricingPolicy : pricingPolicy
+PricingPolicy ..> PricingContext
+
+FoodItemPricingPolicy .up.|> PricingPolicy
+FlowerPricingPolicy .up.|> PricingPolicy
+MedicinePricingPolicy .up.|> PricingPolicy
+FlowerPricingPolicy ..> FlowerHolidays
+
+note right of PriceCalculator
+  regras fixas: aplica no máximo
+  perishrescue.pricing.max-discount
+  e o preço nunca sobe
+end note
+note bottom of FoodItemPricingPolicy
+  sacola-surpresa: 75%;
+  demais: 30% a 4 h e
+  70% a 1 h do fechamento
+end note
+note bottom of FlowerPricingPolicy
+  maior entre: vida em vaso consumida
+  (50% → 20%, 75% → 40%, 90% → 60%)
+  e 50% no dia seguinte a datas de pico
+end note
+note bottom of MedicinePricingPolicy
+  curva contínua: 0% com 120 dias ou mais
+  até 40% no prazo; +10 pontos
+  para lotes com 30 unidades ou mais
+end note
+
+!include legend-v3.iuml
+@enduml

@@ -1,0 +1,8 @@
+legend right
+  <b>Legenda</b>
+  |<#DDEEE2>     | ponto fixo (núcleo) |
+  |<#F2C14E>     | ponto flexível (interface / abstrata) |
+  |<#FFE3C2>     | FoodRescue |
+  |<#F9D2E4>     | FloRescue |
+  |<#D3E3F6>     | PharmaRescue |
+endlegend

@@ -1,0 +1,96 @@
+@startuml v3a-visao-geral
+' =============================================================================
+'  V3a - Visao geral da arquitetura: o nucleo PerishRescue (pontos fixos), as
+'        interfaces dos pontos flexiveis e as tres instancias com as suas
+'        implementacoes. Os diagramas v3b a v3f ampliam cada ponto flexivel.
+' =============================================================================
+!include style-v3.iuml
+hide members
+skinparam ranksep 70
+
+title V3a · Visão geral — núcleo, pontos flexíveis e as três instâncias
+
+package "PerishRescue (núcleo) · framework/perishrescue-*" as Core {
+  package "pontos fixos" as Fixed {
+    class Offerer <<ponto fixo>>
+    class Beneficiary <<ponto fixo>>
+    class Offer <<ponto fixo>>
+    class Reservation <<ponto fixo>>
+    class LifecycleStateMachine <<ponto fixo>>
+    class OfferService <<ponto fixo>>
+    class ReservationService <<ponto fixo>>
+    class PriceCalculator <<ponto fixo>>
+    class DemandForecastService <<ponto fixo>>
+    class AiRecommendationService <<ponto fixo>>
+    class "ExpirationMonitor\nRepricingScheduler" as Schedulers <<ponto fixo>>
+    class "@EnablePerishRescue" as Enable <<ponto fixo>>
+  }
+  package "pontos flexíveis" as Hot {
+    abstract class PerishableResource <<ponto flexível>>
+    interface PricingPolicy <<interface>> <<ponto flexível>>
+    interface RescueRule <<interface>> <<ponto flexível>>
+    interface ForecastHorizon <<interface>> <<ponto flexível>>
+    interface "DemandForecastStrategy\nRiskCalculator\nDiscountRecommendationStrategy\nSurplusDestinationStrategy" as Strategies <<interface>> <<ponto flexível>>
+  }
+}
+
+package "FoodRescue · instances/foodrescue" as Food {
+  class FoodItem <<FoodRescue>>
+  class FoodItemPricingPolicy <<FoodRescue>>
+  class "QuotaPerBeneficiaryRule\nPickupWindowRule" as FoodRules <<FoodRescue>>
+  class FoodItemForecastHorizon <<FoodRescue>>
+  class "estratégias FoodRescue (4)" as FoodStrat <<FoodRescue>>
+}
+package "FloRescue · instances/florescue" as Flo {
+  class FlowerItem <<FloRescue>>
+  class FlowerPricingPolicy <<FloRescue>>
+  class "BunchSizeRule\nPickupBeforeClosingRule\nBusinessHoursRule" as FloRules <<FloRescue>>
+  class FlowerForecastHorizon <<FloRescue>>
+  class "estratégias FloRescue (4)" as FloStrat <<FloRescue>>
+}
+package "PharmaRescue · instances/pharmarescue" as Pharma {
+  class MedicineItem <<PharmaRescue>>
+  class MedicinePricingPolicy <<PharmaRescue>>
+  class "PrescriptionRequiredRule\nOnePerActiveIngredientRule" as PharmaRules <<PharmaRescue>>
+  class MedicineForecastHorizon <<PharmaRescue>>
+  class "estratégias PharmaRescue (4)" as PharmaStrat <<PharmaRescue>>
+}
+
+' o nucleo chama os pontos flexiveis (inversao de controle)
+ReservationService ..> RescueRule
+ReservationService ..> PriceCalculator
+OfferService ..> PriceCalculator
+OfferService ..> PerishableResource
+PriceCalculator ..> PricingPolicy
+DemandForecastService ..> ForecastHorizon
+DemandForecastService ..> Strategies
+AiRecommendationService ..> Strategies
+Schedulers ..> OfferService
+LifecycleStateMachine <.. Offer
+LifecycleStateMachine <.. Reservation
+
+' cada instancia implementa os pontos flexiveis
+FoodItem -up-|> PerishableResource
+FlowerItem -up-|> PerishableResource
+MedicineItem -up-|> PerishableResource
+FoodItemPricingPolicy .up.|> PricingPolicy
+FlowerPricingPolicy .up.|> PricingPolicy
+MedicinePricingPolicy .up.|> PricingPolicy
+FoodRules .up.|> RescueRule
+FloRules .up.|> RescueRule
+PharmaRules .up.|> RescueRule
+FoodItemForecastHorizon .up.|> ForecastHorizon
+FlowerForecastHorizon .up.|> ForecastHorizon
+MedicineForecastHorizon .up.|> ForecastHorizon
+FoodStrat .up.|> Strategies
+FloStrat .up.|> Strategies
+PharmaStrat .up.|> Strategies
+
+note right of Enable
+  cada instância é uma aplicação
+  Spring Boot anotada com
+  @EnablePerishRescue (liga o núcleo)
+end note
+
+!include legend-v3.iuml
+@enduml
