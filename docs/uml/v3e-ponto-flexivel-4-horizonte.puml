@@ -1,0 +1,64 @@
+@startuml v3e-ponto-flexivel-4-horizonte
+' =============================================================================
+'  V3e - Ponto flexivel 4: o horizonte de previsao. Diz ate quando a demanda
+'        de cada recurso e prevista e em que unidade (horas, dias, semanas).
+'        Usado pela previsao, pela urgencia do desconto e pela reavaliacao do
+'        excedente.
+' =============================================================================
+!include style-v3.iuml
+
+title V3e · Ponto flexível 4 — horizonte de previsão
+
+package "PerishRescue (núcleo)" {
+  class DemandForecastService <<ponto fixo>> {
+    + predictDemand(resourceId, offererId) : DemandForecastResponse
+  }
+  class AiRecommendationService <<ponto fixo>> {
+    + recommendDiscount(resourceId, offererId)
+    + reassessSurplusDestination()
+  }
+  interface ForecastHorizon <<interface>> <<ponto flexível>> {
+    + windowFor(resource : PerishableResource, now : LocalDateTime) : ForecastWindow
+  }
+  class ForecastWindow <<dataType>> {
+    + from : LocalDateTime
+    + until : LocalDateTime
+    + granularity : ChronoUnit
+    + remaining() : Duration
+    + isOver() : Boolean
+  }
+}
+
+package "FoodRescue" {
+  class FoodItemForecastHorizon <<FoodRescue>>
+}
+package "FloRescue" {
+  class FlowerForecastHorizon <<FloRescue>>
+}
+package "PharmaRescue" {
+  class MedicineForecastHorizon <<PharmaRescue>>
+}
+
+DemandForecastService --> "1" ForecastHorizon : prevê até\no fim da janela
+AiRecommendationService --> "1" ForecastHorizon : urgência do desconto e\nreavaliação do excedente
+ForecastHorizon ..> ForecastWindow : cria
+
+FoodItemForecastHorizon .up.|> ForecastHorizon
+FlowerForecastHorizon .up.|> ForecastHorizon
+MedicineForecastHorizon .up.|> ForecastHorizon
+
+note bottom of FoodItemForecastHorizon
+  hora a hora,
+  até o fechamento de hoje
+end note
+note bottom of FlowerForecastHorizon
+  dia a dia,
+  até o fim da vida em vaso
+end note
+note bottom of MedicineForecastHorizon
+  semana a semana: as próximas
+  4 semanas (ou até o prazo)
+end note
+
+!include legend-v3.iuml
+@enduml

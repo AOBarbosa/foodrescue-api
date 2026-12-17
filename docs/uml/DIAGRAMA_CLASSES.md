@@ -1,12 +1,49 @@
-# Diagramas de Classes (UML 2.5) — PerishRescue / FoodRescue
+# Diagramas de Classes (UML 2.5) — PerishRescue
 
-Diagramas de classes do estado atual, após a reestruturação em **framework
-PerishRescue + instância FoodRescue** (E1–E7). Eles substituem, como referência, o
-`DIAGRAMA_CLASSES.md` da raiz, que descreve o modelo anterior (`Establishment`,
-`Consumer`, `Product`, `OfferOrder`) e foi mantido como histórico.
+A fonte de cada diagrama é um arquivo PlantUML (`.puml`) nesta pasta; as imagens (PNG e SVG)
+são geradas a partir dele.
 
-A fonte de cada diagrama é um arquivo PlantUML (`.puml`) nesta pasta; as imagens são
-geradas a partir dele.
+## Visão final: o framework e as três instâncias (V3)
+
+Mostram a arquitetura atual: o núcleo **PerishRescue** e as instâncias **FoodRescue**,
+**FloRescue** e **PharmaRescue**. Cada classe tem uma cor e um estereótipo pelo papel que
+cumpre (`style-v3.iuml`):
+
+| Cor | Estereótipo | Papel |
+|---|---|---|
+| verde | `«ponto fixo»` | frozen spot: o núcleo controla o fluxo e chama os pontos flexíveis |
+| dourado | `«ponto flexível»` | hot spot: interface ou classe abstrata que cada instância completa |
+| pêssego | `«FoodRescue»` | implementação da instância FoodRescue (alimentos) |
+| rosa | `«FloRescue»` | implementação da instância FloRescue (floricultura) |
+| azul | `«PharmaRescue»` | implementação da instância PharmaRescue (farmácia) |
+
+| Vista | Conteúdo | Fonte |
+|---|---|---|
+| V3a — Visão geral | Núcleo (pontos fixos e pontos flexíveis) e as três instâncias com as suas implementações | `v3a-visao-geral.puml` |
+| V3b — Ponto flexível 1 | Recurso perecível: `PerishableResource`, `ResourceTypeMapper` e as subclasses `FoodItem`, `FlowerItem` e `MedicineItem` | `v3b-ponto-flexivel-1-recurso.puml` |
+| V3c — Ponto flexível 2 | Precificação: quem chama o `PriceCalculator`, a `PricingPolicy` e as três políticas | `v3c-ponto-flexivel-2-preco.puml` |
+| V3d — Ponto flexível 3 | Regras de resgate: o Template Method `ReservationService.reserve()`, a `RescueRule` e as 7 regras das instâncias | `v3d-ponto-flexivel-3-regras-de-resgate.puml` |
+| V3e — Ponto flexível 4 | Horizonte de previsão: `ForecastHorizon`, quem o chama e os três horizontes | `v3e-ponto-flexivel-4-horizonte.puml` |
+| V3f — Estratégias | Previsão, risco, desconto e destino do excedente, com as implementações de cada instância | `v3f-estrategias.puml` |
+
+![V3a — Visão geral](v3a-visao-geral.png)
+
+![V3b — Ponto flexível 1: recurso perecível](v3b-ponto-flexivel-1-recurso.png)
+
+![V3c — Ponto flexível 2: precificação](v3c-ponto-flexivel-2-preco.png)
+
+![V3d — Ponto flexível 3: regras de resgate](v3d-ponto-flexivel-3-regras-de-resgate.png)
+
+![V3e — Ponto flexível 4: horizonte de previsão](v3e-ponto-flexivel-4-horizonte.png)
+
+![V3f — Estratégias](v3f-estrategias.png)
+
+## Visões da refatoração (V1, V2 e M), centradas no FoodRescue
+
+Diagramas feitos durante a reestruturação em framework (E1 a E8), com o FoodRescue como única
+instância. Continuam válidos para o núcleo e para o FoodRescue e ficam como histórico da
+migração. O `DIAGRAMA_CLASSES.md` da raiz descreve o modelo anterior (`Establishment`,
+`Consumer`, `Product`, `OfferOrder`).
 
 | Vista | Conteúdo | Fonte |
 |---|---|---|

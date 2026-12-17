@@ -1,0 +1,91 @@
+@startuml v3d-ponto-flexivel-3-regras-de-resgate
+' =============================================================================
+'  V3d - Ponto flexivel 3: as regras de resgate. ReservationService.reserve()
+'        e um Template Method com passos fixos; no passo 2 ele roda todas as
+'        RescueRule que a instancia declarou e devolve todas as violacoes
+'        juntas.
+' =============================================================================
+!include style-v3.iuml
+
+title V3d · Ponto flexível 3 — regras de resgate
+
+package "PerishRescue (núcleo)" {
+  class ReservationService <<ponto fixo>> {
+    - rescueRules : RescueRule [*]
+    + reserve(offerId, beneficiaryId, quantity, attributes) : ReservationDTO
+    - checkRescueRules(context : RescueContext)
+  }
+  interface RescueRule <<interface>> <<ponto flexível>> {
+    + check(context : RescueContext) : ValidationError [0..1]
+  }
+  class RescueContext <<dataType>> {
+    + offer : Offer
+    + beneficiary : Beneficiary
+    + quantity : Integer
+    + now : LocalDateTime
+    + attributes : Map<String, Object>
+    + history : ReservationHistory
+  }
+}
+
+package "FoodRescue" {
+  class QuotaPerBeneficiaryRule <<FoodRescue>>
+  class PickupWindowRule <<FoodRescue>>
+}
+package "FloRescue" {
+  class BunchSizeRule <<FloRescue>>
+  class PickupBeforeClosingRule <<FloRescue>>
+  class BusinessHoursRule <<FloRescue>>
+}
+package "PharmaRescue" {
+  class PrescriptionRequiredRule <<PharmaRescue>>
+  class OnePerActiveIngredientRule <<PharmaRescue>>
+}
+
+ReservationService --> "*" RescueRule : rescueRules
+RescueRule ..> RescueContext
+
+QuotaPerBeneficiaryRule .up.|> RescueRule
+PickupWindowRule .up.|> RescueRule
+BunchSizeRule .up.|> RescueRule
+PickupBeforeClosingRule .up.|> RescueRule
+BusinessHoursRule .up.|> RescueRule
+PrescriptionRequiredRule .up.|> RescueRule
+OnePerActiveIngredientRule .up.|> RescueRule
+
+note right of ReservationService
+  reserve() — passos fixos (Template Method):
+  1. carrega oferta e beneficiário (travado)
+  2. <b>regras da instância</b> (este ponto flexível)
+  3. preço congelado (ponto flexível 2)
+  4. segura as unidades no estoque
+  5. cria a reserva com código de retirada
+end note
+note bottom of QuotaPerBeneficiaryRule
+  3 unidades por CPF por dia
+end note
+note bottom of PickupWindowRule
+  só no horário de funcionamento
+end note
+note bottom of BunchSizeRule
+  flor de corte só em
+  maços de 5 hastes
+end note
+note bottom of PickupBeforeClosingRule
+  flor de corte reservada até
+  1 h antes do fechamento
+end note
+note bottom of BusinessHoursRule
+  só no horário da loja
+end note
+note bottom of PrescriptionRequiredRule
+  tarja vermelha exige o número
+  da receita nos attributes
+end note
+note bottom of OnePerActiveIngredientRule
+  uma reserva aberta por
+  princípio ativo por CPF
+end note
+
+!include legend-v3.iuml
+@enduml

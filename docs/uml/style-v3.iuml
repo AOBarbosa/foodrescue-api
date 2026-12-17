@@ -1,0 +1,34 @@
+' Estilo dos diagramas v3 (Fase 2 final: framework + 3 instancias).
+' Mesma notacao UML 2.5 do style.iuml, mas com cor por papel, como pede a
+' apresentacao: o que e fixo, o que e ponto flexivel e quem o implementa.
+'   <<ponto fixo>>      frozen spot: o nucleo controla o fluxo
+'   <<ponto flexível>>  hot spot: interface ou classe abstrata
+'   <<FoodRescue>>  implementacao da instancia FoodRescue
+'   <<FloRescue>>   implementacao da instancia FloRescue
+'   <<PharmaRescue>> implementacao da instancia PharmaRescue
+skinparam style strictuml
+hide circle
+hide empty members
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+skinparam defaultFontName Helvetica
+skinparam defaultFontSize 13
+skinparam packageStyle rectangle
+skinparam nodesep 35
+skinparam ranksep 55
+skinparam ArrowColor #3A4A42
+skinparam ClassBorderColor #2F3E36
+skinparam ClassBorderThickness 1
+skinparam ClassBackgroundColor #FFFFFF
+skinparam ClassStereotypeFontSize 11
+skinparam PackageBorderColor #9FB3A7
+skinparam PackageFontColor #1F4D3A
+skinparam TitleFontSize 18
+skinparam class {
+  BackgroundColor<<ponto fixo>> #DDEEE2
+  BackgroundColor<<ponto flexível>> #F2C14E
+  BorderThickness<<ponto flexível>> 2
+  BackgroundColor<<FoodRescue>> #FFE3C2
+  BackgroundColor<<FloRescue>> #F9D2E4
+  BackgroundColor<<PharmaRescue>> #D3E3F6
+}

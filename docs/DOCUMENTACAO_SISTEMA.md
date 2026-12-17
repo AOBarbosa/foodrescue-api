@@ -901,11 +901,21 @@ Fontes PlantUML e imagens em `docs/uml/` (a notação UML 2.5 adotada está em
 
 | Arquivo | Conteúdo |
 |---|---|
+| `v3a-visao-geral` | **visão final**: núcleo (pontos fixos e flexíveis) e as três instâncias |
+| `v3b-ponto-flexivel-1-recurso` | `PerishableResource` e `FoodItem`, `FlowerItem`, `MedicineItem` |
+| `v3c-ponto-flexivel-2-preco` | `PriceCalculator`, `PricingPolicy` e as três políticas |
+| `v3d-ponto-flexivel-3-regras-de-resgate` | `ReservationService.reserve()`, `RescueRule` e as regras das instâncias |
+| `v3e-ponto-flexivel-4-horizonte` | `ForecastHorizon` e os três horizontes |
+| `v3f-estrategias` | previsão, risco, desconto e destino do excedente nas três instâncias |
 | `v1-dominio` | Entidades, enums, value objects, máquina de estados, `FoodItem` |
 | `v2a-hot-spot-1-recurso` | `FoodItem`, `ResourceTypeMapper`, `AbstractResourceController` |
 | `v2b-hot-spots-2-3-preco-resgate` | `PricingPolicy`, `RescueRule` e seus clientes |
 | `v2c-hot-spot-4-previsao-estrategias-eventos` | `ForecastHorizon`, estratégias, risco, eventos |
 | `m1`, `m2a`, `m2b` (`*-mudancas-*`) | o que mudou da versão 1 (monolítica) para o framework |
+
+Os diagramas `v3*` usam cores por papel (`style-v3.iuml`): verde para ponto fixo, dourado para
+ponto flexível e uma cor por instância. Os `v1`, `v2*` e `m*` são da refatoração, centrados no
+FoodRescue.
 
 Para regenerar as imagens: `cd docs/uml && PLANTUML_LIMIT_SIZE=16384 plantuml -tpng *.puml`
 (e `-tsvg` para vetorial).

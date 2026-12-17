@@ -1,0 +1,109 @@
+@startuml v3b-ponto-flexivel-1-recurso
+' =============================================================================
+'  V3b - Ponto flexivel 1: o recurso perecivel. O nucleo so conhece a classe
+'        abstrata PerishableResource; cada instancia define o seu recurso, o
+'        prazo critico e o mapper. O controller generico da cadastro,
+'        listagem e estoque prontos.
+' =============================================================================
+!include style-v3.iuml
+
+title V3b · Ponto flexível 1 — recurso perecível
+
+package "PerishRescue (núcleo)" {
+  class OfferService <<ponto fixo>> {
+    + createOffer(request, offererId) : OfferDTO
+    - publish(resource, askingPrice, quantity, deadline) : Offer
+  }
+  abstract class "AbstractResourceController<R, Q, D>" as Controller <<ponto fixo>> {
+    + create(request : Q) : D
+    + list() : D [*]
+    + findById(id) : D
+    + updateInventory(id, request)
+  }
+  class ResourceService <<ponto fixo>> {
+    + register(resource : R, offererId) : R
+    + updateInventory(id, offererId, request)
+    + holdUnits(resource, quantity)
+  }
+  abstract class PerishableResource <<ponto flexível>> {
+    - name : String
+    - category : String
+    - originalPrice : Money
+    - currentPrice : Money
+    - stockQuantity : Integer
+    - expirationDate : LocalDate [0..1]
+    + {abstract} criticalDeadline(now : LocalDateTime) : LocalDateTime
+    + lifecycleStart() : LocalDateTime
+  }
+  interface "ResourceTypeMapper<R, Q, D>" as Mapper <<interface>> <<ponto flexível>> {
+    + resourceType() : Class<R>
+    + toNewEntity(request : Q) : R
+    + toDto(resource : R) : D
+  }
+}
+
+package "FoodRescue" {
+  class FoodItem <<FoodRescue>> {
+    - allergens : Allergen [*]
+    - storageTemperature : StorageTemperature
+    - surpriseBag : Boolean
+    + criticalDeadline(now) : LocalDateTime
+  }
+  class FoodItemMapper <<FoodRescue>>
+}
+
+package "FloRescue" {
+  class FlowerItem <<FloRescue>> {
+    - species : String
+    - flowerType : FlowerType
+    - harvestDate : LocalDate
+    - vaseLifeDays : Integer
+    + lifecycleStart() : LocalDateTime
+    + criticalDeadline(now) : LocalDateTime
+  }
+  class FlowerItemMapper <<FloRescue>>
+}
+
+package "PharmaRescue" {
+  class MedicineItem <<PharmaRescue>> {
+    - activeIngredient : String
+    - batchNumber : String
+    - batchExpiry : YearMonth
+    - stripe : Stripe
+    + criticalDeadline(now) : LocalDateTime
+  }
+  class MedicineItemMapper <<PharmaRescue>>
+}
+
+OfferService ..> PerishableResource : prazo padrão da oferta:\ncriticalDeadline(now)
+Controller ..> ResourceService
+Controller ..> Mapper
+
+FoodItem -up-|> PerishableResource
+FlowerItem -up-|> PerishableResource
+MedicineItem -up-|> PerishableResource
+FoodItemMapper .up.|> Mapper
+FlowerItemMapper .up.|> Mapper
+MedicineItemMapper .up.|> Mapper
+
+note right of Controller
+  cada instância só estende o controller:
+  FoodItemController (/food-items),
+  FlowerItemController (/flowers),
+  MedicineItemController (/medicines)
+end note
+note bottom of FoodItem
+  prazo: fechamento de hoje
+  (ou a validade, se vier antes)
+end note
+note bottom of FlowerItem
+  vida começa no corte; prazo: fechamento
+  no último dia da vida em vaso
+end note
+note bottom of MedicineItem
+  prazo: fim do mês da validade − 30 dias;
+  tarja preta recusada no cadastro
+end note
+
+!include legend-v3.iuml
+@enduml
